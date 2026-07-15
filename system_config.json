@@ -1,0 +1,16 @@
+{
+  "ad_analyze_turns": 1,
+  "proactive_interval_minutes": 30,
+  "llm_temperature": 0.3,
+  "memory_sensitivity": 0.4,
+  "ai_persona": "doctor",
+  "custom_therapy": "",
+  "cognitive_status": "normal",
+  "dnd_start": "22:00",
+  "dnd_end": "08:00",
+  "custom_therapy_instruction": "请顺从老人的幻觉，不要直接反驳，采用认可疗法进行安抚。",
+  "reminder_enabled": false,
+  "reminder_interval": 30,
+  "tts_speed": 0.6,
+  "tts_voice": "female-yujie"
+}

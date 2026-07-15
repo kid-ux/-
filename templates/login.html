@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>系统登录 | 健康陪伴系统控制台</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        body { 
+            font-family: 'Microsoft YaHei', -apple-system, BlinkMacSystemFont, sans-serif; 
+        }
+        .glass-card { 
+            background: rgba(255, 255, 255, 0.95); 
+            backdrop-filter: blur(12px); 
+        }
+        .input-field { 
+            transition: all 0.3s ease; 
+        }
+        .input-field:focus { 
+            transform: translateY(-2px); 
+            box-shadow: 0 12px 20px -4px rgba(99, 102, 241, 0.25); 
+        }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-100 via-indigo-50/50 to-slate-200">
+    
+    <div class="glass-card w-full max-w-md rounded-[2rem] shadow-2xl overflow-hidden border border-white/50 relative z-10">
+        <!-- 头部 -->
+        <div class="bg-indigo-600 px-8 py-10 text-center relative overflow-hidden">
+            <div class="absolute -top-10 -right-10 w-32 h-32 bg-indigo-500 rounded-full opacity-40 blur-2xl"></div>
+            <div class="absolute -bottom-10 -left-10 w-32 h-32 bg-indigo-700 rounded-full opacity-40 blur-2xl"></div>
+            
+            <div class="relative z-10">
+                <div class="w-20 h-20 mx-auto mb-4 bg-white/20 rounded-full flex items-center justify-center">
+                    <i data-lucide="stethoscope" class="w-10 h-10 text-white" stroke-width="1.5"></i>
+                </div>
+                <h1 class="text-2xl font-bold text-white tracking-wide">家属与医师控制台</h1>
+                <p class="text-indigo-200 text-sm mt-2">多模态监测与陪伴中枢</p>
+            </div>
+        </div>
+
+        <!-- 表单 -->
+        <div class="p-8">
+            <form action="/login" method="POST" class="space-y-6">
+                
+                {% if error %}
+                <div class="bg-red-50 text-red-600 px-4 py-3 rounded-xl text-sm font-medium flex items-center gap-2 border border-red-100">
+                    <i data-lucide="alert-circle" class="w-5 h-5" stroke-width="2"></i>
+                    <span>{{ error }}</span>
+                </div>
+                {% endif %}
+
+                <div>
+                    <label class="block text-sm font-semibold text-slate-700 mb-2">管理员账号</label>
+                    <input type="text" name="username" required autocomplete="off" placeholder="请输入授权账号" 
+                           class="input-field w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent">
+                </div>
+                
+                <div>
+                    <label class="block text-sm font-semibold text-slate-700 mb-2">安全凭证</label>
+                    <input type="password" name="password" required placeholder="请输入访问密码" 
+                           class="input-field w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent">
+                </div>
+
+                <div class="pt-2">
+                    <button type="submit" class="w-full bg-slate-900 text-white font-semibold text-lg py-4 rounded-xl shadow-lg hover:bg-indigo-600 transition-all duration-200 active:scale-[0.98] flex items-center justify-center gap-2">
+                        <i data-lucide="lock" class="w-5 h-5" stroke-width="2"></i>
+                        安全登录
+                    </button>
+                </div>
+            </form>
+            
+            <p class="text-center text-xs text-slate-400 mt-8 flex items-center justify-center gap-1">
+                <i data-lucide="shield-check" class="w-3.5 h-3.5"></i>
+                未经授权严禁访问敏感数据
+            </p>
+        </div>
+    </div>
+
+    <script>
+        lucide.createIcons();
+    </script>
+</body>
+</html>

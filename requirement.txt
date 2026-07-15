@@ -1,0 +1,40 @@
+# ==========================================
+# 智音伴老 - 智能康养系统环境依赖包
+# ==========================================
+
+# 1. Web框架与服务端组件
+Flask>=2.0.0
+Flask-SocketIO>=5.3.0
+Flask-HTTPAuth>=4.8.0
+eventlet>=0.33.3
+Werkzeug>=2.2.2
+
+# 2. 深度学习与核心算法库
+torch>=2.0.0
+transformers>=4.30.0
+openai-whisper>=20231117
+
+# 3. 音频录制与声学信号处理
+numpy>=1.22.0
+sounddevice>=0.4.6
+soundfile>=0.12.1
+pydub>=0.25.1
+librosa>=0.10.0
+
+# 4. RAG引擎与大模型链路
+langchain>=0.1.0
+langchain-core>=0.1.10
+langchain-community>=0.0.13
+langchain-openai>=0.0.2
+langchain-chroma>=0.1.0
+langchain-text-splitters>=0.0.1
+chromadb>=0.4.22
+
+# 5. 非结构化文档解析 (RAG知识库入库)
+pypdf>=3.17.0
+python-docx>=1.1.0
+
+# 6. 异步网络与任务调度
+aiohttp>=3.8.0
+websockets>=11.0.3
+APScheduler>=3.10.1

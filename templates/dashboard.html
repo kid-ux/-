@@ -1,0 +1,1895 @@
+﻿<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>小康伴侣 - 超级控制台</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.0.1/socket.io.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+        
+        .scrollbar-thin::-webkit-scrollbar { width: 6px; height: 6px; }
+        .scrollbar-thin::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 3px; }
+        .scrollbar-thin::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+        .scrollbar-thin::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+        .sidebar-btn { transition: all 0.2s ease; border-left: 3px solid transparent; }
+        .sidebar-btn:hover { background-color: #f8fafc; }
+        .sidebar-btn.active { 
+            background: linear-gradient(90deg, #eff6ff 0%, #ffffff 100%); 
+            color: #4f46e5 !important; 
+            border-left-color: #4f46e5;
+            font-weight: 600;
+        }
+        
+        .tab-content { display: none; animation: fadeIn 0.3s ease; }
+        .tab-content.active { display: block; }
+        
+        .card { 
+            background: white; 
+            border-radius: 16px; 
+            box-shadow: 0 1px 3px rgba(0,0,0,0.05); 
+            padding: 24px; 
+            border: 1px solid #f1f5f9; 
+        }
+        
+        #sosOverlay { display: none; }
+        .sos-active { display: flex !important; animation: redAlert 0.5s infinite alternate; }
+        
+        @keyframes redAlert { 
+            from { background-color: rgba(220, 38, 38, 0.92); } 
+            to { background-color: rgba(185, 28, 28, 0.98); } 
+        }
+        
+        .report-markdown h3 { font-size: 1.1rem; font-weight: 600; color: #1e293b; margin-top: 12px; margin-bottom: 6px; }
+        .report-markdown p { margin-bottom: 8px; color: #475569; line-height: 1.6; font-size: 0.95rem; }
+        
+        .skeleton {
+            background: linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%);
+            background-size: 200% 100%;
+            animation: shimmer 1.5s infinite;
+        }
+        
+        @keyframes shimmer {
+            0% { background-position: 200% 0; }
+            100% { background-position: -200% 0; }
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        
+        .animate-fadeIn {
+            animation: fadeIn 0.3s ease-out forwards;
+            opacity: 0;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans min-h-screen relative">
+
+    <div id="sosOverlay" class="fixed inset-0 z-50 flex-col items-center justify-center text-white p-10 text-center">
+        <i data-lucide="triangle-alert" class="w-40 h-40 mb-6"></i>
+        <h1 class="text-6xl font-bold tracking-wide mb-4">紧急求救警报</h1>
+        <p class="text-2xl font-medium mb-12">长辈已在终端触发了一键求助，请立刻联系或前往查看</p>
+        <button onclick="dismissSOS()" class="px-12 py-6 bg-white text-red-600 text-2xl font-semibold rounded-xl shadow-lg hover:bg-slate-100 transition-all flex items-center gap-3 mx-auto"> 
+            <i data-lucide="check-circle" class="w-7 h-7"></i> 我已收到，解除警报
+        </button>
+    </div>
+
+    <nav class="bg-white border-b border-slate-200 px-6 py-3 sticky top-0 z-20 shadow-sm flex justify-between items-center">
+        <div class="flex items-center gap-3">
+            <i data-lucide="stethoscope" class="w-7 h-7 text-indigo-600"></i>
+            <div>
+                <h1 class="text-xl font-bold text-slate-900 tracking-wide">健康陪伴系统</h1>
+                <p class="text-sm text-slate-500 -mt-0.5">家属与医师控制中心</p>
+            </div>
+        </div>
+        <div class="flex items-center gap-4">
+            <button onclick="triggerManualAD()" id="btnTriggerAD" class="inline-flex items-center px-4 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg transition-colors gap-2 shadow-sm"> 
+                <i data-lucide="activity" class="w-4 h-4"></i> 手动检测
+            </button>
+            <span class="px-3 py-1.5 bg-emerald-50 text-emerald-600 font-medium rounded-full text-xs flex items-center gap-2 border border-emerald-100">
+                <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span> 系统运行正常
+            </span>
+            <a href="/" target="_blank" class="inline-flex items-center px-4 py-2 text-sm font-medium text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors gap-2"> 
+                <i data-lucide="monitor-smartphone" class="w-4 h-4"></i> 预览老人端
+            </a>
+            <a href="/logout" class="inline-flex items-center px-4 py-2 text-sm font-medium text-red-600 bg-red-50 border border-red-100 rounded-lg hover:bg-red-100 transition-colors gap-2"> 
+                <i data-lucide="log-out" class="w-4 h-4"></i> 退出
+            </a>
+        </div>
+    </nav>
+
+    <div class="flex min-h-[calc(100vh-64px)]">
+        <aside class="w-56 bg-white border-r border-slate-200 py-4 flex flex-col">
+            <button onclick="switchTab('health')" id="btn-health" class="sidebar-btn active w-full text-left px-5 py-3 font-medium flex items-center gap-3 text-slate-600">
+                <i data-lucide="activity" class="w-5 h-5"></i> 健康看板
+            </button>
+            <button onclick="switchTab('profile')" id="btn-profile" class="sidebar-btn w-full text-left px-5 py-3 font-medium flex items-center gap-3 text-slate-600">
+                <i data-lucide="file-user" class="w-5 h-5"></i> 长辈档案
+            </button>
+            <button onclick="switchTab('memory')" id="btn-memory" class="sidebar-btn w-full text-left px-5 py-3 font-medium flex items-center gap-3 text-slate-600">
+                <i data-lucide="brain-circuit" class="w-5 h-5"></i> 关键记忆
+            </button>
+            <button onclick="switchTab('history')" id="btn-history" class="sidebar-btn w-full text-left px-5 py-3 font-medium flex items-center gap-3 text-slate-600">
+                <i data-lucide="message-square-text" class="w-5 h-5"></i> 对话记录
+            </button>
+            <button onclick="switchTab('knowledge')" id="btn-knowledge" class="sidebar-btn w-full text-left px-5 py-3 font-medium flex items-center gap-3 text-slate-600">
+                <i data-lucide="database" class="w-5 h-5"></i> 知识投喂
+            </button>
+            <button onclick="switchTab('copilot')" id="btn-copilot" class="sidebar-btn w-full text-left px-5 py-3 font-medium flex items-center gap-3 text-slate-600">
+                <i data-lucide="stethoscope" class="w-5 h-5"></i> 照护副驾
+            </button>
+            <button onclick="switchTab('settings')" id="btn-settings" class="sidebar-btn w-full text-left px-5 py-3 font-medium flex items-center gap-3 text-slate-600">
+                <i data-lucide="settings" class="w-5 h-5"></i> 系统设置
+            </button>
+            <button onclick="switchTab('messages')" id="btn-messages" class="sidebar-btn w-full text-left px-5 py-3 font-medium flex items-center gap-3 text-slate-600">
+                <i data-lucide="message-circle" class="w-5 h-5"></i> 家属留言
+            </button>
+        </aside>
+
+        <main class="flex-1 p-6 overflow-auto">
+            
+            <div id="tab-health" class="tab-content active">
+                <div class="flex justify-between items-center mb-6">
+                    <h2 class="text-xl font-bold text-slate-800">多模态监测</h2>
+                    <button onclick="fetchHealthData()" class="px-4 py-2 bg-indigo-50 text-indigo-600 hover:bg-indigo-100 rounded-lg font-medium transition-colors text-sm flex items-center gap-2"> 
+                        <i data-lucide="refresh-cw" class="w-4 h-4"></i> 刷新数据
+                    </button>
+                </div>
+
+                <div class="grid grid-cols-12 gap-6 mb-6">
+                    <div class="col-span-12 lg:col-span-4">
+                        <div class="card bg-gradient-to-br from-indigo-500 to-indigo-600 text-white border-none h-full">
+                            <h2 class="text-sm font-medium text-indigo-100 mb-4 flex items-center gap-2"> 
+                                <i data-lucide="user" class="w-4 h-4"></i> 监测对象概览
+                            </h2>
+                            <div class="space-y-4">
+                                <div>
+                                    <span class="text-indigo-200 text-xs">姓名称呼</span>
+                                    <p id="healthProfileName" class="text-xl font-semibold text-white mt-1">-</p>
+                                </div>
+                                <div>
+                                    <span class="text-indigo-200 text-xs">最新 评分</span>
+                                    <div class="flex items-baseline gap-1 mt-1"> 
+                                        <span id="healthProfileMmse" class="text-4xl font-bold text-white">-</span>
+                                        <span class="text-indigo-200 text-sm">/ 30 分</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="col-span-12 lg:col-span-4">
+                        <div class="card h-full flex flex-col min-w-0 overflow-hidden">
+                            <h2 class="text-sm font-bold text-slate-700 mb-1 flex items-center gap-2"> 
+                                <i data-lucide="activity" class="w-4 h-4 text-indigo-500"></i> 多模态认知风险预测
+                            </h2>
+                            <p class="text-[11px] text-slate-400 mb-4">基于声学与语义特征融合</p>
+                            <div id="riskGauge" class="w-full" style="height: 240px; min-height: 240px;"></div>
+                        </div>
+                    </div>
+
+                    <div class="col-span-12 lg:col-span-4">
+                        <div class="card h-full flex flex-col min-w-0 overflow-hidden">
+                            <h2 class="text-sm font-bold text-slate-700 mb-1 flex items-center gap-2"> 
+                                <i data-lucide="pie-chart" class="w-4 h-4 text-indigo-500"></i> 特征归因分析
+                            </h2>
+                            <p class="text-[11px] text-slate-400 mb-4">声学异常与语义异常占比 (AI可解释性)</p>
+                            <div id="attributionChart" class="w-full" style="height: 240px; min-height: 240px;"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-12 gap-6 mb-6">
+                    <div class="col-span-12">
+                        <div class="card h-[350px] flex flex-col">
+                            <h2 class="text-sm font-bold text-slate-700 mb-2 flex items-center gap-2"> 
+                                <i data-lucide="trending-down" class="w-4 h-4 text-indigo-500"></i> 认知状态动态追踪
+                            </h2>
+                            <div id="trendChart" class="w-full" style="height: 280px; min-height: 280px;"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-12 gap-6 mb-6">
+                    <div class="col-span-12 lg:col-span-6">
+                        <div class="card h-[320px] flex flex-col">
+                            <h2 class="text-sm font-bold text-slate-700 mb-2 flex items-center gap-2"> 
+                                <i data-lucide="trending-down" class="w-4 h-4 text-orange-500"></i> 认知衰退速度分析
+                            </h2>
+                            <p class="text-[11px] text-slate-400 mb-2">评分趋势斜率 + 预测曲线 | 评估干预效果</p>
+                            <div id="declineChart" class="flex-1 w-full min-h-0 bg-slate-50/60 rounded-lg p-2" style="height: 220px;"></div>
+                        </div>
+                    </div>
+
+                    <div class="col-span-12 lg:col-span-6">
+                        <div class="card h-[320px] flex flex-col">
+                            <h2 class="text-sm font-bold text-slate-700 mb-2 flex items-center gap-2"> 
+                                <i data-lucide="radar" class="w-4 h-4 text-cyan-500"></i> 声学特征多维分析
+                            </h2>
+                            <p class="text-[11px] text-slate-400 mb-2">语速/停顿/语调/词汇复杂度综合评估</p>
+                            <div id="radarChart" class="flex-1 w-full min-h-0 bg-slate-50/60 rounded-lg p-2" style="height: 220px;"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-12 gap-6 mb-6">
+                    <div class="col-span-12 lg:col-span-6">
+                        <div class="card h-[320px] flex flex-col">
+                            <h2 class="text-sm font-semibold text-slate-700 flex items-center gap-2">
+                                <i data-lucide="git-branch" class="w-4 h-4 text-rose-500"></i> 认知健康时间线
+                                <button onclick="fetchHealthData()" class="ml-auto text-xs px-2 py-1 bg-rose-50 text-rose-600 rounded hover:bg-rose-100">刷新</button>
+                            </h2>
+                            <p class="text-[11px] text-slate-400 mb-2">高危节点: 突发性跌落或濒临阈值 | 共 <span id="highRiskCount">0</span> 条</p>
+                            <div id="timelineContainer" class="mt-2 flex-1 overflow-y-auto pr-2 scrollbar-thin" style="max-height: 240px;"></div>
+                        </div>
+                    </div>
+
+                    <div class="col-span-12 lg:col-span-6">
+                        <div class="card overflow-hidden h-[320px] flex flex-col">
+                            <h2 class="text-sm font-bold text-slate-700 mb-2 flex items-center gap-2">
+                                <i data-lucide="flame" class="w-4 h-4 text-amber-500"></i> 对话活跃度热力图
+                                <button onclick="fetchHistoryForHeatmap()" class="ml-auto text-xs px-2 py-1 bg-amber-50 text-amber-600 rounded hover:bg-amber-100">刷新</button>
+                            </h2>
+                            <p class="text-[11px] text-slate-400 mb-2">按星期/时段聚合 | 最大对话次数: <span id="maxActivity">0</span></p>
+                            <div id="heatmapChart" class="flex-1 w-full min-h-[280px] overflow-hidden" style="height: 280px;"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="tab-profile" class="tab-content">
+                <div class="card max-w-2xl mx-auto mt-4">
+                    <div class="border-b border-slate-100 pb-4 mb-6">
+                        <h2 class="text-lg font-bold text-slate-800 flex items-center gap-2"> 
+                            <i data-lucide="file-text" class="w-5 h-5 text-indigo-500"></i> 长辈档案设置
+                        </h2>
+                        <p class="text-xs text-slate-500 mt-1">设置 AI 的人设与长辈的绝对禁忌</p>
+                    </div>
+                    <div class="space-y-5">
+                        <div>
+                            <label class="block text-sm font-semibold text-slate-700 mb-1.5">长辈专属称呼</label>
+                            <input type="text" id="elderName" class="w-full rounded-lg bg-slate-50 border border-slate-300 p-3 text-sm focus:ring-2 focus:ring-indigo-500 outline-none" placeholder="例如：李爷爷 / 王奶奶">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-semibold text-slate-700 mb-1.5">既往病史与绝对禁忌</label>
+                            <textarea id="medicalHistory" rows="3" class="w-full rounded-lg bg-slate-50 border border-slate-300 p-3 text-sm focus:ring-2 focus:ring-indigo-500 outline-none" placeholder="例如：患有糖尿病，严禁吃高糖水果..."></textarea>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-semibold text-slate-700 mb-1.5">性格特点及照护话术</label>
+                            <textarea id="personality" rows="3" class="w-full rounded-lg bg-slate-50 border border-slate-300 p-3 text-sm focus:ring-2 focus:ring-indigo-500 outline-none" placeholder="例如：性格固执，听不进劝，需要用哄小孩的语气沟通..."></textarea>
+                        </div>
+                        <button onclick="saveProfile()" class="w-full bg-indigo-600 text-white font-medium text-sm py-3 rounded-lg shadow-sm hover:bg-indigo-700 transition-colors flex items-center justify-center gap-2"> 
+                            <i data-lucide="save" class="w-4 h-4"></i> 保存并同步至云端
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <div id="tab-memory" class="tab-content">
+                <div class="card mt-4 p-0 overflow-hidden">
+                    <div class="bg-emerald-50 border-b border-emerald-100 px-6 py-4 flex justify-between items-center">
+                        <div>
+                            <h2 class="text-base font-bold text-emerald-900 flex items-center gap-2"> 
+                                <i data-lucide="brain" class="w-5 h-5"></i> AI 向量记忆库
+                            </h2>
+                            <p class="text-xs text-emerald-700/70 mt-1">自动提炼的长辈关键事实及日程待办</p>
+                        </div>
+                        <button onclick="fetchMemories()" class="text-xs bg-emerald-600 text-white px-4 py-2 rounded-lg hover:bg-emerald-700 font-medium flex items-center gap-1"> 
+                            <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> 刷新
+                        </button>
+                    </div>
+                    <div class="max-h-[600px] overflow-auto">
+                        <table class="min-w-full">
+                            <thead class="bg-slate-50 sticky top-0">
+                                <tr>
+                                    <th class="px-6 py-3 text-left text-xs font-semibold text-slate-500 uppercase w-1/4">记忆 ID</th>
+                                    <th class="px-6 py-3 text-left text-xs font-semibold text-slate-500 uppercase">记忆内容</th>
+                                    <th class="px-6 py-3 text-right text-xs font-semibold text-slate-500 uppercase w-20">操作</th>
+                                </tr>
+                            </thead>
+                            <tbody id="memoryTable" class="divide-y divide-slate-100">
+                                <tr><td colspan="3" class="px-6 py-12 text-center text-slate-400">加载中...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <div id="tab-history" class="tab-content">
+                <div class="card mt-4 p-0 overflow-hidden bg-slate-50">
+                    <div class="bg-white border-b border-slate-200 px-6 py-4 flex justify-between items-center">
+                        <div>
+                            <h2 class="text-base font-bold text-slate-800 flex items-center gap-2"> 
+                                <i data-lucide="scroll-text" class="w-5 h-5 text-indigo-500"></i> 交互溯源日志
+                            </h2>
+                            <p class="text-xs text-slate-500 mt-1">完整记录所有多模态交互内容</p>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <input type="date" id="historyDate" class="text-xs border border-slate-200 rounded-lg px-2 py-1.5 focus:ring-2 focus:ring-indigo-500 outline-none">
+                            <button onclick="deleteSelectedHistory()" class="text-xs bg-red-50 border border-red-200 text-red-600 px-3 py-1.5 rounded-lg hover:bg-red-100 font-medium flex items-center gap-1"> 
+                                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> 删除选中
+                            </button>
+                            <button onclick="clearAllHistory()" class="text-xs bg-red-100 border border-red-300 text-red-700 px-3 py-1.5 rounded-lg hover:bg-red-200 font-medium flex items-center gap-1"> 
+                                <i data-lucide="eraser" class="w-3.5 h-3.5"></i> 清空全部
+                            </button>
+                            <button onclick="fetchHistory()" class="text-xs bg-white border border-slate-200 text-slate-600 px-3 py-1.5 rounded-lg hover:bg-slate-50 font-medium flex items-center gap-1"> 
+                                <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> 刷新
+                            </button>
+                        </div>
+                    </div>
+                    <div id="historyContainer" class="max-h-[600px] overflow-y-auto p-6 space-y-4">
+                        <p class="text-center text-slate-400 py-10">点击刷新获取通讯记录</p>
+                    </div>
+                </div>
+            </div>
+
+            <div id="tab-knowledge" class="tab-content">
+                <div class="card mt-4 max-w-4xl mx-auto">
+                    <div class="border-b border-slate-100 pb-4 mb-6">
+                        <h2 class="text-lg font-bold text-slate-800 flex items-center gap-2"> 
+                            <i data-lucide="database" class="w-5 h-5 text-indigo-500"></i> 专业知识域挂载
+                        </h2>
+                        <p class="text-xs text-slate-500 mt-1">构建专属 RAG 知识库，增强专业看护能力</p>
+                    </div>
+                    
+                    <div class="space-y-8">
+                        <div class="bg-slate-50 rounded-xl p-6 border border-slate-200">
+                            <h3 class="text-sm font-bold text-slate-800 mb-2 flex items-center gap-2"> 
+                                <i data-lucide="pen-tool" class="w-4 h-4"></i> 快捷纯文本切片录入
+                            </h3>
+                            <p class="text-xs text-slate-500 mb-4">系统将自动进行语义 Chunking 并向量化存储</p>
+                            <div class="space-y-3">
+                                <input type="text" id="knowledgeTitle" class="w-full rounded-lg bg-white border border-slate-300 p-3 text-sm focus:ring-2 focus:ring-indigo-500 outline-none" placeholder="标题来源 (如: 张医生的降压药医嘱)">
+                                <textarea id="knowledgeContent" rows="4" class="w-full rounded-lg bg-white border border-slate-300 p-3 text-sm focus:ring-2 focus:ring-indigo-500 outline-none resize-none" placeholder="在此粘贴知识正文..."></textarea>
+                                <button onclick="submitTextKnowledge()" class="w-full bg-slate-800 text-white font-medium text-sm py-2.5 rounded-lg hover:bg-slate-700 transition-colors flex items-center justify-center gap-2"> 
+                                    <i data-lucide="database-zap" class="w-4 h-4"></i> 执行向量化入库
+                                </button>
+                            </div>
+                        </div>
+                        
+                        <div class="flex items-center gap-4">
+                            <div class="flex-1 h-px bg-slate-200"></div>
+                            <span class="text-xs text-slate-400 font-medium uppercase tracking-wider">或</span>
+                            <div class="flex-1 h-px bg-slate-200"></div>
+                        </div>
+                        
+                        <div>
+                            <h3 class="text-sm font-bold text-slate-800 mb-2 flex items-center gap-2"> 
+                                <i data-lucide="file-up" class="w-4 h-4"></i> 文档解析导入
+                            </h3>
+                            <p class="text-xs text-slate-500 mb-4">支持 .txt / .md 格式的本地文件批量导入</p>
+                            <div class="border-2 border-dashed border-slate-300 rounded-xl p-8 text-center hover:bg-slate-50 transition cursor-pointer" onclick="document.getElementById('fileInput').click()">
+                                <i data-lucide="upload-cloud" class="w-10 h-10 mx-auto text-slate-400 mb-3"></i>
+                                <p class="text-sm font-medium text-slate-700 mb-1">点击选择本地文档</p>
+                                <input type="file" id="fileInput" class="hidden" accept=".txt,.md" onchange="updateFileName()">
+                            </div>
+                            <p id="fileNameDisplay" class="text-xs text-indigo-600 font-medium mt-3 text-center hidden"></p>
+                            <button id="uploadBtn" onclick="uploadKnowledge()" class="w-full mt-4 bg-white border border-slate-300 text-slate-700 font-medium text-sm py-2.5 rounded-lg hover:bg-slate-50 transition-colors flex items-center justify-center gap-2"> 
+                                <i data-lucide="upload" class="w-4 h-4"></i> 解析并上传
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card mt-6 p-0 overflow-hidden">
+                    <div class="bg-amber-50 border-b border-amber-100 px-6 py-4 flex justify-between items-center">
+                        <div>
+                            <h2 class="text-base font-bold text-amber-900 flex items-center gap-2"> 
+                                <i data-lucide="library" class="w-5 h-5"></i> 已挂载知识库管理
+                            </h2>
+                            <p class="text-xs text-amber-700/70 mt-1">查看与管理已入库的专业知识切片</p>
+                        </div>
+                        <button onclick="fetchKnowledgeList()" class="text-xs bg-amber-600 text-white px-4 py-2 rounded-lg hover:bg-amber-700 font-medium flex items-center gap-1"> 
+                            <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> 刷新列表
+                        </button>
+                    </div>
+                    <div class="max-h-[400px] overflow-auto">
+                        <table class="min-w-full">
+                            <thead class="bg-slate-50 sticky top-0">
+                                <tr>
+                                    <th class="px-6 py-3 text-left text-xs font-semibold text-slate-500 uppercase w-1/6">数据来源</th>
+                                    <th class="px-6 py-3 text-left text-xs font-semibold text-slate-500 uppercase w-1/5">切片ID</th>
+                                    <th class="px-6 py-3 text-left text-xs font-semibold text-slate-500 uppercase">切片内容</th>
+                                    <th class="px-6 py-3 text-right text-xs font-semibold text-slate-500 uppercase w-24">操作</th>
+                                </tr>
+                            </thead>
+                            <tbody id="knowledgeTable" class="divide-y divide-slate-100">
+                                <tr><td colspan="4" class="px-6 py-12 text-center text-slate-400">点击刷新按钮加载知识库列表</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <div id="tab-copilot" class="tab-content">
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 h-[calc(100vh-120px)]">
+                    <div class="lg:col-span-2 bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden flex flex-col">
+                        <div class="bg-gradient-to-r from-indigo-500 to-blue-500 px-6 py-4">
+                            <h2 class="text-lg font-bold text-white flex items-center gap-2"> 
+                                <i data-lucide="stethoscope" class="w-5 h-5"></i> AI 照护副驾
+                            </h2>
+                            <p class="text-xs text-white/80 mt-1">全周期养老与医学顾问，结合长辈真实健康阶段，解答您的日常照护疑问</p>
+                        </div>
+                        
+                        <div id="copilotMessages" class="flex-1 overflow-y-auto p-6 space-y-4 bg-slate-50">
+                            <div class="flex justify-center">
+                                <div class="bg-indigo-50 border border-indigo-100 rounded-2xl px-6 py-4 max-w-[80%] text-center">
+                                    <p class="text-sm text-indigo-800">您好！我是您的专属照护副驾。</p>
+                                    <p class="text-xs text-indigo-600 mt-2">您可以问我任何关于长辈照护的问题</p>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="border-t border-slate-200 p-4 bg-white">
+                            <div class="flex gap-3">
+                                <input type="text" id="copilotInput" 
+                                    class="flex-1 rounded-xl border border-slate-300 px-4 py-3 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
+                                    placeholder="请输入您的照护问题..." 
+                                    onkeypress="if(event.key==='Enter')sendCopilotMessage()">
+                                <button onclick="sendCopilotMessage()" id="copilotBtn"
+                                    class="px-6 bg-indigo-600 text-white font-medium rounded-xl hover:bg-indigo-700 transition-colors shadow-sm flex items-center gap-2">
+                                    发送
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden flex flex-col">
+                        <div class="bg-gradient-to-r from-violet-500 to-purple-500 px-6 py-4">
+                            <h2 class="text-lg font-bold text-white flex items-center gap-2"> 
+                                <i data-lucide="sparkles" class="w-5 h-5"></i> AI 智能照护简报
+                            </h2>
+                            <p class="text-xs text-white/80 mt-1">基于最新对话自动提取情绪波动与潜在需求</p>
+                        </div>
+                        
+                        <div class="p-4 border-b border-slate-100">
+                            <button onclick="generateReport()" id="btnGenerateReport" class="w-full bg-gradient-to-r from-violet-500 to-purple-500 text-white font-medium py-2.5 rounded-xl hover:from-violet-600 hover:to-purple-600 transition-colors flex items-center justify-center gap-2 shadow-sm"> 
+                                <i data-lucide="file-bar-chart-2" class="w-4 h-4"></i> 一键生成简报
+                            </button>
+                        </div>
+                        
+                        <div id="reportContainer" class="flex-1 overflow-y-auto p-4 bg-slate-50 report-markdown">
+                            <div class="text-center text-slate-400 py-10">
+                                <i data-lucide="file-text" class="w-12 h-12 mx-auto mb-3 opacity-30"></i>
+                                <p class="text-sm">点击上方按钮生成报告</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="tab-settings" class="tab-content">
+                <div class="max-w-4xl mx-auto">
+                    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                        <div class="bg-gradient-to-r from-slate-700 to-slate-800 px-6 py-4">
+                            <h2 class="text-lg font-bold text-white flex items-center gap-2"> 
+                                <i data-lucide="settings" class="w-5 h-5"></i> AI 人格行为设置
+                            </h2>
+                            <p class="text-xs text-white/80 mt-1">配置 AI 伴侣的沟通风格与干预策略</p>
+                        </div>
+                        
+                        <div class="p-6 space-y-6">
+                            <div class="bg-gradient-to-r from-violet-50 to-purple-50 rounded-xl p-5 border border-violet-200">
+                                <h3 class="font-semibold text-slate-800 mb-4 flex items-center gap-2"> 
+                                    <i data-lucide="brain" class="w-4 h-4 text-violet-600"></i> 临床干预阶段设定
+                                </h3>
+                                <div>
+                                    <label class="block text-sm text-slate-600 mb-2">长辈当前认知阶段</label>
+                                    <select id="cognitiveStatus" class="w-full rounded-lg bg-white border border-violet-300 p-2.5 text-sm focus:ring-2 focus:ring-violet-500 outline-none">
+                                        <option value="normal">认知正常 (日常陪伴与防慢病)</option>
+                                        <option value="mci">轻度认知障碍  (需密切监测)</option>
+                                        <option value="mild_ad">早期认知症 (需现实定向干预)</option>
+                                        <option value="severe_ad">中重度认知症 (需认可疗法与强安抚)</option>
+                                    </select>
+                                    <p class="text-xs text-violet-500 mt-2">根据长辈真实认知状态，AI将自动调整回答策略与关怀方式</p>
+                                </div>
+                            </div>
+                            
+                            <div class="bg-slate-50 rounded-xl p-5 border border-slate-200">
+                                <h3 class="font-semibold text-slate-800 mb-4 flex items-center gap-2"> 
+                                    <i data-lucide="users" class="w-4 h-4"></i> AI 人格模式
+                                </h3>
+                                <div class="grid grid-cols-3 gap-4">
+                                    <label class="cursor-pointer">
+                                        <input type="radio" name="ai_persona" value="family" class="peer sr-only" checked>
+                                        <div class="p-4 rounded-xl border-2 border-slate-200 peer-checked:border-indigo-500 peer-checked:bg-indigo-50 transition-all">
+                                            <i data-lucide="heart" class="w-6 h-6 mx-auto mb-2 text-rose-500"></i>
+                                            <div class="font-semibold text-slate-800 text-center">贴心亲属</div>
+                                            <div class="text-xs text-slate-500 mt-1 text-center">温柔撒娇，像孙女般亲切</div>
+                                        </div>
+                                    </label>
+                                    <label class="cursor-pointer">
+                                        <input type="radio" name="ai_persona" value="doctor" class="peer sr-only">
+                                        <div class="p-4 rounded-xl border-2 border-slate-200 peer-checked:border-indigo-500 peer-checked:bg-indigo-50 transition-all">
+                                            <i data-lucide="stethoscope" class="w-6 h-6 mx-auto mb-2 text-blue-500"></i>
+                                            <div class="font-semibold text-slate-800 text-center">权威医生</div>
+                                            <div class="text-xs text-slate-500 mt-1 text-center">专业严谨，给出明确指导</div>
+                                        </div>
+                                    </label>
+                                    <label class="cursor-pointer">
+                                        <input type="radio" name="ai_persona" value="validation" class="peer sr-only">
+                                        <div class="p-4 rounded-xl border-2 border-slate-200 peer-checked:border-indigo-500 peer-checked:bg-indigo-50 transition-all">
+                                            <i data-lucide="brain" class="w-6 h-6 mx-auto mb-2 text-violet-500"></i>
+                                            <div class="font-semibold text-slate-800 text-center">认可疗法</div>
+                                            <div class="text-xs text-slate-500 mt-1 text-center">顺从世界观，温和转移注意力</div>
+                                        </div>
+                                    </label>
+                                </div>
+                            </div>
+                            
+                            <div class="bg-slate-50 rounded-xl p-5 border border-slate-200">
+                                <h3 class="font-semibold text-slate-800 mb-4 flex items-center gap-2"> 
+                                    <i data-lucide="bell" class="w-4 h-4"></i> 定时健康提醒
+                                </h3>
+                                <div class="space-y-4">
+                                    <div class="flex items-center justify-between">
+                                        <span class="text-sm text-slate-600">启用定时提醒</span>
+                                        <label class="relative inline-flex items-center cursor-pointer">
+                                            <input type="checkbox" id="reminderEnabled" class="sr-only peer" checked>
+                                            <div class="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
+                                        </label>
+                                    </div>
+                                    <div>
+                                        <label class="block text-sm text-slate-600 mb-2">提醒间隔（分钟）</label>
+                                        <select id="reminderInterval" class="w-full rounded-lg bg-white border border-slate-300 p-2.5 text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
+                                            <option value="15">15 分钟</option>
+                                            <option value="30" selected>30 分钟</option>
+                                            <option value="60">1 小时</option>
+                                            <option value="120">2 小时</option>
+                                        </select>
+                                    </div>
+                                    
+                                    <div class="grid grid-cols-2 gap-4 mt-4 pt-4 border-t border-slate-200">
+                                        <div>
+                                            <label class="block text-sm text-slate-600 mb-2">夜间免打扰(开始时间)</label>
+                                            <input type="time" id="dndStart" value="22:00" class="w-full rounded-lg bg-white border border-slate-300 p-2.5 text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
+                                        </div>
+                                        <div>
+                                            <label class="block text-sm text-slate-600 mb-2">夜间免打扰(结束时间)</label>
+                                            <input type="time" id="dndEnd" value="08:00" class="w-full rounded-lg bg-white border border-slate-300 p-2.5 text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
+                                        </div>
+                                    </div>
+                                    <p class="text-xs text-indigo-500 mt-3 font-medium flex items-center gap-1"> 
+                                        <i data-lucide="info" class="w-3.5 h-3.5"></i>
+                                        已开启智能防扰：如果长辈刚进行过对话，系统将自动顺延提醒，避免连续骚扰。
+                                    </p>
+                                </div>
+                            </div>
+                            
+                            <div class="bg-slate-50 rounded-xl p-5 border border-slate-200">
+                                <h3 class="font-semibold text-slate-800 mb-4 flex items-center gap-2"> 
+                                    <i data-lucide="volume-2" class="w-4 h-4"></i> 语音参数设置
+                                </h3>
+                                <div class="space-y-4">
+                                    <div>
+                                        <label class="block text-sm text-slate-600 mb-2">语速</label>
+                                        <input type="range" id="ttsSpeed" min="0.5" max="2" step="0.1" value="1" class="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer">
+                                        <div class="flex justify-between text-xs text-slate-400 mt-1"> 
+                                            <span>慢</span>
+                                            <span id="ttsSpeedValue">正常</span>
+                                            <span>快</span>
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <label class="block text-sm text-slate-600 mb-2">音色</label>
+                                        <select id="ttsVoice" class="w-full rounded-lg bg-white border border-slate-300 p-2.5 text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
+                                            <option value="female-shaonv">温柔女声</option>
+                                            <option value="male-qn-qingse">亲和男声</option>
+                                            <option value="female-yujie">成熟女声</option>
+                                            <option value="male-qn-jingying">年轻男声</option>
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <div class="bg-slate-50 rounded-xl p-5 border border-slate-200">
+                                <h3 class="font-semibold text-slate-800 mb-4 flex items-center gap-2"> 
+                                    <i data-lucide="brain" class="w-4 h-4"></i> 风险监测
+                                </h3>
+                                <div class="space-y-4">
+                                    <div>
+                                        <label class="block text-sm text-slate-600 mb-2">分析轮数（每N轮对话进行一次AD风险分析）</label>
+                                        <select id="adAnalyzeTurns" class="w-full rounded-lg bg-white border border-slate-300 p-2.5 text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
+                                            <option value="1">每 1 轮对话</option>
+                                            <option value="3">每 3 轮对话</option>
+                                            <option value="5">每 5 轮对话</option>
+                                            <option value="10">每 10 轮对话</option>
+                                        </select>
+                                        <p class="text-xs text-slate-400 mt-1">轮数越少，分析越频繁，但会增加响应延迟</p>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <div class="bg-gradient-to-r from-blue-50 to-cyan-50 rounded-xl p-5 border border-blue-200">
+                                <h3 class="font-semibold text-slate-800 mb-4 flex items-center gap-2"> 
+                                    <i data-lucide="settings-2" class="w-4 h-4 text-blue-600"></i> LLM 引擎高级参数 (专业模式)
+                                </h3>
+                                <div class="space-y-5">
+                                    <div>
+                                        <label class="block text-sm text-slate-600 mb-2">AI 回答创造力温度</label>
+                                        <input type="range" id="llmTemperature" min="0.1" max="1.0" step="0.1" value="0.7" class="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer">
+                                        <div class="flex justify-between text-xs text-slate-400 mt-1"> 
+                                            <span>严谨客观(0.1)</span>
+                                            <span id="llmTemperatureValue" class="text-blue-600 font-medium">0.7</span>
+                                            <span>发散活泼(1.0)</span>
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <label class="block text-sm text-slate-600 mb-2">记忆检索灵敏度</label>
+                                        <input type="range" id="memorySensitivity" min="0.1" max="0.5" step="0.05" value="0.3" class="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer">
+                                        <div class="flex justify-between text-xs text-slate-400 mt-1"> 
+                                            <span>广泛联想(0.1)</span>
+                                            <span id="memorySensitivityValue" class="text-blue-600 font-medium">0.3</span>
+                                            <span>严格匹配(0.5)</span>
+                                        </div>
+                                        <p class="text-xs text-blue-500 mt-2">值越低召回越多相关知识，值越高匹配越精确</p>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <div class="bg-slate-50 rounded-xl p-5 border border-slate-200">
+                                <h3 class="font-semibold text-slate-800 mb-4 flex items-center gap-2"> 
+                                    <i data-lucide="pill" class="w-4 h-4"></i> 强制干预指令
+                                </h3>
+                                <p class="text-xs text-slate-500 mb-3">当长辈出现特定行为时，强制 AI 执行以下指令</p>
+                                <textarea id="custom_therapy" rows="5" class="w-full rounded-xl border border-slate-300 p-4 text-sm focus:ring-2 focus:ring-indigo-500 outline-none resize-none" placeholder="例如：1. 每天上午9点提醒服用降压药..."></textarea>
+                            </div>
+                            
+                            <div class="flex justify-end gap-3 pt-2">
+                                <button onclick="loadSystemConfig()" class="px-6 py-2.5 border border-slate-300 text-slate-600 font-medium rounded-xl hover:bg-slate-100 transition-colors"> 
+                                    重置
+                                </button>
+                                <button onclick="saveSystemConfig()" id="btnSaveConfig" class="px-6 py-2.5 bg-slate-800 text-white font-medium rounded-xl hover:bg-slate-700 transition-colors shadow-sm flex items-center gap-2"> 
+                                    <i data-lucide="save" class="w-4 h-4"></i> 保存并生效
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="tab-messages" class="tab-content">
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                        <div class="bg-gradient-to-r from-blue-500 to-indigo-500 px-6 py-4">
+                            <h2 class="text-lg font-bold text-white flex items-center gap-2"> 
+                                <i data-lucide="message-circle" class="w-5 h-5"></i> 家属留言
+                            </h2>
+                            <p class="text-xs text-white/80 mt-1">给长辈发送消息或查看长辈回复</p>
+                        </div>
+                        
+                        <div class="p-6">
+                            <div>
+                                <h3 class="font-semibold text-slate-800 mb-4 flex items-center gap-2"> 
+                                    <i data-lucide="send" class="w-4 h-4"></i> 发送消息给长辈
+                                </h3>
+                                <textarea id="familyMessage" rows="4" class="w-full rounded-xl border border-slate-300 p-4 text-sm focus:ring-2 focus:ring-indigo-500 outline-none resize-none" placeholder="输入想要告诉长辈的话..."></textarea>
+                                <button onclick="sendFamilyMessage()" class="w-full mt-3 bg-indigo-600 text-white font-medium py-2.5 rounded-xl hover:bg-indigo-700 transition-colors flex items-center justify-center gap-2"> 
+                                    <i data-lucide="send" class="w-4 h-4"></i> 发送
+                                </button>
+                            </div>
+                            
+                            <div class="mt-6">
+                                <h3 class="font-semibold text-slate-800 mb-4 flex items-center gap-2"> 
+                                    <i data-lucide="history" class="w-4 h-4"></i> 留言记录
+                                </h3>
+                                <div id="messageHistory" class="space-y-3 max-h-[200px] overflow-y-auto bg-slate-50 rounded-lg p-3">
+                                    <p class="text-sm text-slate-400 text-center py-4">暂无留言记录</p>
+                                </div>
+                                <button onclick="fetchMessages()" class="w-full mt-3 text-xs text-slate-500 hover:text-indigo-600 flex items-center justify-center gap-1"> 
+                                    <i data-lucide="refresh-cw" class="w-3 h-3"></i> 刷新记录
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                        <div class="bg-gradient-to-r from-orange-500 to-red-500 px-6 py-4">
+                            <h2 class="text-lg font-bold text-white flex items-center gap-2"> 
+                                <i data-lucide="radio-tower" class="w-5 h-5"></i> 远程语音干预
+                            </h2>
+                            <p class="text-xs text-white/80 mt-1">下发指令将打断终端并强制语音播报</p>
+                        </div>
+                        
+                        <div class="p-6">
+                            <h3 class="font-semibold text-slate-800 mb-4 flex items-center gap-2"> 
+                                <i data-lucide="megaphone" class="w-4 h-4"></i> 发送语音广播
+                            </h3>
+                            <textarea id="broadcastMsg" rows="4" class="w-full rounded-xl border border-slate-300 p-4 text-sm focus:ring-2 focus:ring-orange-500 outline-none resize-none" placeholder="例如：降温了，记得多穿件衣服..."></textarea>
+                            <button onclick="sendBroadcast()" class="w-full mt-3 bg-gradient-to-r from-orange-500 to-red-500 text-white font-medium py-2.5 rounded-xl hover:from-orange-600 hover:to-red-600 transition-colors flex items-center justify-center gap-2 shadow-sm"> 
+                                <i data-lucide="broadcast" class="w-4 h-4"></i> 立即广播
+                            </button>
+                            <p class="text-xs text-slate-400 mt-3 text-center">
+                                <i data-lucide="info" class="w-3 h-3 inline mr-1"></i>
+                                广播将立即打断长辈当前对话并语音播报
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </main>
+    </div>
+
+    <script>
+        let adTriggering = false;
+        let historyRecordIndices = [];
+        let selectedHistorySet = new Set();
+        let unreadCount = 0;
+        
+        let riskChart = null;
+        let trendChart = null;
+        let attributionChart = null;
+        let declineChart = null;
+        let radarChart = null;
+        let heatmapChart = null;
+
+        lucide.createIcons();
+
+        function initCharts() {
+            if (!riskChart && document.getElementById('riskGauge')) riskChart = echarts.init(document.getElementById('riskGauge'));
+            if (!attributionChart && document.getElementById('attributionChart')) attributionChart = echarts.init(document.getElementById('attributionChart'));
+            if (!trendChart && document.getElementById('trendChart')) trendChart = echarts.init(document.getElementById('trendChart'));
+            if (!declineChart && document.getElementById('declineChart')) declineChart = echarts.init(document.getElementById('declineChart'));
+            if (!radarChart && document.getElementById('radarChart')) radarChart = echarts.init(document.getElementById('radarChart'));
+            if (!heatmapChart && document.getElementById('heatmapChart')) heatmapChart = echarts.init(document.getElementById('heatmapChart'));
+        }
+
+        window.addEventListener('resize', () => {
+            if(riskChart) riskChart.resize();
+            if(trendChart) trendChart.resize();
+            if(attributionChart) attributionChart.resize();
+            if(declineChart) declineChart.resize();
+            if(radarChart) radarChart.resize();
+            if(heatmapChart) heatmapChart.resize();
+        });
+
+        function switchTab(tabName) {
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+            document.querySelectorAll('.sidebar-btn').forEach(btn => btn.classList.remove('active'));
+            
+            document.getElementById('tab-' + tabName).classList.add('active');
+            document.getElementById('btn-' + tabName).classList.add('active');
+
+            if (tabName === 'health') {
+                setTimeout(() => { 
+                    initCharts(); 
+                    fetchHealthData();
+                    fetchHistoryForHeatmap();
+                    setTimeout(() => {
+                        if(riskChart) riskChart.resize();
+                        if(trendChart) trendChart.resize();
+                        if(attributionChart) attributionChart.resize();
+                        if(declineChart) declineChart.resize();
+                        if(radarChart) radarChart.resize();
+                        if(heatmapChart) heatmapChart.resize();
+                    }, 150);
+                }, 100);
+            } else if (tabName === 'profile') {
+                fetchProfileForm();
+            } else if (tabName === 'memory') {
+                fetchMemories();
+            } else if (tabName === 'history') {
+                fetchHistory();
+            } else if (tabName === 'knowledge') {
+                fetchKnowledgeList();
+            } else if (tabName === 'settings') {
+                loadSystemConfig();
+            } else if (tabName === 'messages') {
+                fetchMessages();
+                unreadCount = 0;
+                updateMessageBadge(0);
+            } else if (tabName === 'copilot') {
+                setTimeout(() => { initCharts(); }, 100);
+            }
+        }
+
+        window.addEventListener('load', function() {
+            lucide.createIcons();
+            setTimeout(() => {
+                initCharts();
+                switchTab('health');
+            }, 200);
+        });
+
+        setInterval(() => {
+            if(document.getElementById('tab-health').classList.contains('active')) {
+                if(!declineChart || !radarChart || !heatmapChart) {
+                    initCharts();
+                }
+                fetchHealthData();
+            }
+        }, 10000);
+
+        const dashboardSocket = io();
+        
+        dashboardSocket.on('new_message', (data) => {
+            if (document.getElementById('tab-messages').classList.contains('active')) {
+                fetchMessages();
+            } else {
+                unreadCount++;
+                updateMessageBadge(unreadCount);
+            }
+        });
+
+        function updateMessageBadge(count) {
+            const btn = document.getElementById('btn-messages');
+            if (!btn) return;
+            let badge = btn.querySelector('.message-badge');
+            if (count > 0) {
+                if (!badge) {
+                    badge = document.createElement('span');
+                    badge.className = 'message-badge absolute -top-1 -right-1 w-5 h-5 bg-red-500 text-white text-xs rounded-full flex items-center justify-center';
+                    btn.style.position = 'relative';
+                    btn.appendChild(badge);
+                }
+                badge.textContent = count > 9 ? '9+' : count;
+            } else if (badge) {
+                badge.remove();
+            }
+        }
+
+        dashboardSocket.on('sos_alarm', () => {
+            const overlay = document.getElementById('sosOverlay');
+            overlay.classList.add('sos-active');
+            lucide.createIcons();
+            try {
+                const ctx = new (window.AudioContext || window.webkitAudioContext)();
+                const osc = ctx.createOscillator();
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(800, ctx.currentTime);
+                osc.connect(ctx.destination);
+                osc.start();
+                setTimeout(() => osc.stop(), 2000);
+            } catch(e){}
+        });
+
+        function dismissSOS() {
+            document.getElementById('sosOverlay').classList.remove('sos-active');
+        }
+
+        async function sendBroadcast() {
+            const msg = document.getElementById('broadcastMsg').value.trim();
+            if(!msg) return alert("请输入提醒内容");
+            try {
+                const res = await fetch('/api/broadcast', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ message: msg })
+                });
+                const result = await res.json();
+                if(result.status === 'success') {
+                    alert("广播指令已下发至终端");
+                    document.getElementById('broadcastMsg').value = '';
+                }
+            } catch (e) { alert("下发失败"); }
+        }
+
+        async function generateReport() {
+            const btn = document.getElementById('btnGenerateReport');
+            const container = document.getElementById('reportContainer');
+            btn.innerHTML = '<i data-lucide="loader" class="w-3.5 h-3.5 animate-spin"></i> 生成中...';
+            lucide.createIcons();
+            btn.disabled = true;
+            container.innerHTML = '<p class="text-center text-slate-400 mt-10">大模型正在分析中...</p>';
+            
+            try {
+                const res = await fetch('/api/report');
+                const result = await res.json();
+                if (result.status === 'success') {
+                    let formatted = result.data.replace(/\n/g, '<br/>').replace(/\*\*(.*?)\*\*/g, '<b>$1</b>').replace(/### (.*?)(<br\/>|$)/g, '<h3>$1</h3>');
+                    container.innerHTML = formatted;
+                } else {
+                    container.innerHTML = '<p class="text-red-500 mt-10">生成失败: ' + result.message + '</p>';
+                }
+            } catch (e) {
+                container.innerHTML = '<p class="text-red-500 mt-10">网络请求异常</p>';
+            }
+            
+            btn.innerHTML = '<i data-lucide="file-bar-chart-2" class="w-3.5 h-3.5"></i> 一键生成';
+            lucide.createIcons();
+            btn.disabled = false;
+        }
+
+        async function fetchHealthData() {
+            try {
+                const profileRes = await fetch('/api/profile');
+                const profile = await profileRes.json();
+                const nameEl = document.getElementById('healthProfileName');
+                const mmseEl = document.getElementById('healthProfileMmse');
+                if (nameEl) nameEl.innerText = profile.name || '未设置';
+                if (mmseEl) mmseEl.innerText = profile.latest_mmse ? parseFloat(profile.latest_mmse).toFixed(1) : '-';
+
+                const healthRes = await fetch('/api/health');
+                const healthData = await healthRes.json();
+                
+                if (healthData.status === 'success' && healthData.data && healthData.data.length > 0) {
+                    const logs = healthData.data;
+                    const latestLog = logs[logs.length - 1];
+                    
+                    const adProb = latestLog && latestLog.ad_prob !== undefined && latestLog.ad_prob !== null 
+                        ? parseFloat(latestLog.ad_prob) 
+                        : 0;
+                    
+                    if (typeof renderRiskGauge === 'function') renderRiskGauge(adProb);
+                    if (typeof renderTrendChart === 'function') renderTrendChart(logs);
+                    
+                    const a_ratio = latestLog && latestLog.a_ratio !== undefined && latestLog.a_ratio !== null 
+                        ? parseFloat(latestLog.a_ratio) : 50;
+                    const t_ratio = latestLog && latestLog.t_ratio !== undefined && latestLog.t_ratio !== null 
+                        ? parseFloat(latestLog.t_ratio) : 50;
+                    if (typeof renderAttributionChart === 'function') renderAttributionChart(a_ratio, t_ratio);
+                    
+                    if (typeof renderDeclineChart === 'function') renderDeclineChart(logs);
+                    if (typeof renderRadarChart === 'function') renderRadarChart(logs);
+                    if (typeof renderTimeline === 'function') renderTimeline(logs);
+                    if (typeof renderHeatmapChart === 'function') await renderHeatmapChart();
+                } else {
+                    if (typeof renderRiskGauge === 'function') renderRiskGauge(0);
+                    if (typeof renderTrendChart === 'function') renderTrendChart([]);
+                    if (typeof renderAttributionChart === 'function') renderAttributionChart(50, 50);
+                    if (typeof renderDeclineChart === 'function') renderDeclineChart([]);
+                    if (typeof renderRadarChart === 'function') renderRadarChart([]);
+                    if (typeof renderTimeline === 'function') renderTimeline([]);
+                    if (typeof renderHeatmapChart === 'function') await renderHeatmapChart();
+                }
+            } catch (error) { console.error("看板数据拉取失败:", error); }
+        }
+
+        function renderRiskGauge(riskValue) {
+            if(!riskChart) return;
+            const option = {
+                series: [{
+                    type: 'gauge', startAngle: 180, endAngle: 0, center: ['50%', '75%'], radius: '100%', min: 0, max: 100, splitNumber: 10,
+                    axisLine: { lineStyle: { width: 20, color: [[0.4, '#10B981'], [0.75, '#F59E0B'], [1, '#EF4444']] } },
+                    pointer: { length: '60%', width: 6, itemStyle: { color: '#475569' } },
+                    axisTick: { show: false }, splitLine: { length: 15, lineStyle: { color: 'auto', width: 3 } },
+                    axisLabel: { color: '#94a3b8', distance: -40, fontSize: 10 },
+                    detail: { fontSize: 36, fontWeight: 'bold', offsetCenter: [0, '25%'], valueAnimation: true, formatter: '{value}%', color: '#334155' },
+                    data: [{ value: riskValue }]
+                }]
+            };
+            riskChart.setOption(option);
+        }
+
+        function renderTrendChart(logs) {
+            if(!trendChart) return;
+            if (!logs || logs.length === 0) {
+                trendChart.clear();
+                trendChart.setOption({ title: { text: '暂无健康监测数据', left: 'center', top: 'center', textStyle: { color: '#cbd5e1', fontSize: 14 } } });
+                return;
+            }
+            const recentLogs = logs.slice(-15);
+            const times = recentLogs.map(log => log.timestamp.split(' ').join('\n'));
+            const scores = recentLogs.map(log => log.mmse.toFixed(2));
+
+            const option = {
+                tooltip: { trigger: 'axis' },
+                grid: { left: '3%', right: '4%', bottom: '5%', containLabel: true },
+                xAxis: { type: 'category', boundaryGap: false, data: times, axisLine: { lineStyle: { color: '#cbd5e1' } }, axisLabel: { color: '#64748b', fontSize: 9, rotate: 45, interval: 0, formatter: function(v) { return v && v.length > 8 ? v.slice(5) : v; } } },
+                yAxis: { type: 'value', min: 10, max: 30, splitLine: { lineStyle: { type: 'dashed', color: '#f1f5f9' } }, axisLabel: { color: '#64748b' } },
+                visualMap: { show: false, pieces: [{ gt: 24, lte: 30, color: '#10B981' }, { gt: 18, lte: 24, color: '#F59E0B' }, { gt: 0, lte: 18, color: '#EF4444' }] },
+                series: [{ name: 'MMSE', type: 'line', smooth: true, data: scores, symbolSize: 8, lineStyle: { width: 3 } }]
+            };
+            trendChart.setOption(option, true);
+        }
+
+        function renderAttributionChart(a_ratio, t_ratio) {
+            if(!attributionChart) return;
+            const aValue = typeof a_ratio === 'number' && a_ratio <= 1 ? Math.round(a_ratio * 100) : Math.round(a_ratio);
+            const tValue = typeof t_ratio === 'number' && t_ratio <= 1 ? Math.round(t_ratio * 100) : Math.round(t_ratio);
+            
+            const option = {
+                tooltip: { trigger: 'item', formatter: '<b>{b}</b><br/>占比: {c}%', backgroundColor: 'rgba(255,255,255,0.95)', borderColor: '#e2e8f0', textStyle: { color: '#1e293b' } },
+                legend: { bottom: '0%', left: 'center', itemWidth: 10, itemHeight: 10, textStyle: { fontSize: 11, color: '#64748b' } },
+                color: ['#6366f1', '#ec4899'],
+                series: [
+                    {
+                        name: '致病归因',
+                        type: 'pie',
+                        radius: ['45%', '70%'],
+                        center: ['50%', '45%'],
+                        avoidLabelOverlap: false,
+                        itemStyle: { borderRadius: 8, borderColor: '#fff', borderWidth: 3 },
+                        label: { show: false, position: 'center' },
+                        emphasis: { label: { show: true, fontSize: 13, fontWeight: 'bold', color: '#334155' } },
+                        labelLine: { show: false },
+                        data: [
+                            { value: aValue, name: '声学衰退特征 (语速/停顿等)' },
+                            { value: tValue, name: '语义衰退特征 (逻辑/忘词等)' }
+                        ]
+                    }
+                ]
+            };
+            attributionChart.setOption(option);
+        }
+
+        function renderDeclineChart(logs) {
+            if (!declineChart) return;
+            if (!logs || logs.length < 2) {
+                declineChart.clear();
+                declineChart.setOption({
+                    title: { text: '数据不足（至少需要2次检测）', left: 'center', top: 'center', textStyle: { color: '#cbd5e1', fontSize: 12 } }
+                });
+                return;
+            }
+
+            const recentLogs = logs.slice(-15).filter(log => log && log.mmse !== undefined && log.mmse !== null);
+            if (recentLogs.length < 2) {
+                declineChart.clear();
+                declineChart.setOption({
+                    title: { text: '数据不足（MMSE数据缺失）', left: 'center', top: 'center', textStyle: { color: '#cbd5e1', fontSize: 12 } }
+                });
+                return;
+            }
+
+            const times = recentLogs.map(log => (log.timestamp || '').split(' ')[0] || '未知');
+            const mmseScores = recentLogs.map(log => parseFloat(log.mmse) || 0);
+
+            const n = mmseScores.length;
+            let sumX = 0, sumY = 0, sumXY = 0, sumX2 = 0;
+            for (let i = 0; i < n; i++) {
+                sumX += i;
+                sumY += mmseScores[i];
+                sumXY += i * mmseScores[i];
+                sumX2 += i * i;
+            }
+            const slope = n * sumX2 !== sumX * sumX ? ((n * sumXY - sumX * sumY) / (n * sumX2 - sumX * sumX)) : 0;
+
+            const lastMmse = mmseScores[mmseScores.length - 1];
+            const predictDays = 7;
+            const predictMmse = [];
+            for (let i = 1; i <= predictDays; i++) {
+                const predMmse = lastMmse + slope * (n - 1 + i);
+                predictMmse.push(Math.max(0, Math.min(30, predMmse)).toFixed(1));
+            }
+            const predictTimes = [];
+            const lastDate = new Date(times[times.length - 1].replace(/-/g, '/'));
+            for (let i = 1; i <= predictDays; i++) {
+                const d = new Date(lastDate);
+                d.setDate(d.getDate() + i);
+                predictTimes.push(d.toISOString().split('T')[0]);
+            }
+
+            const getMmseColor = (score) => {
+                if (score >= 24) return '#10B981';
+                if (score >= 18) return '#F59E0B';
+                return '#EF4444';
+            };
+
+            const option = {
+                tooltip: {
+                    trigger: 'axis',
+                    formatter: (params) => {
+                        let res = params[0].axisValue + '<br/>';
+                        params.forEach(p => {
+                            const color = p.seriesName === '趋势预测' ? '#94a3b8' : getMmseColor(p.value);
+                            res += `<span style="display:inline-block;margin-right:5px;border-radius:50%;width:10px;height:10px;background-color:${color}"></span>${p.seriesName}: <b>${p.value}</b><br/>`;
+                        });
+                        return res;
+                    }
+                },
+                legend: {
+                    data: ['MMSE评分', '趋势线', '趋势预测'],
+                    bottom: '3%',
+                    left: 'center',
+                    itemWidth: 16,
+                    itemHeight: 10,
+                    itemGap: 24,
+                    textStyle: { fontSize: 10, color: '#64748b' }
+                },
+                grid: { left: '6%', right: '15%', bottom: '20%', top: '8%', containLabel: true },
+                xAxis: {
+                    type: 'category',
+                    boundaryGap: false,
+                    data: [...times, ...predictTimes],
+                    axisLine: { lineStyle: { color: '#e2e8f0' } },
+                    axisLabel: { color: '#64748b', fontSize: 9, rotate: 45 }
+                },
+                yAxis: {
+                    type: 'value',
+                    min: 0,
+                    max: 30,
+                    splitLine: { lineStyle: { type: 'dashed', color: '#f1f5f9' } },
+                    axisLabel: { color: '#64748b' }
+                },
+                series: [
+                    {
+                        name: 'MMSE评分',
+                        type: 'scatter',
+                        data: mmseScores,
+                        symbolSize: 12,
+                        itemStyle: { color: (params) => getMmseColor(params.value) },
+                        lineStyle: { width: 0 }
+                    },
+                    {
+                        name: '趋势线',
+                        type: 'line',
+                        smooth: true,
+                        data: [...mmseScores, ...Array(predictDays).fill(null)],
+                        symbolSize: 0,
+                        lineStyle: { color: '#f97316', width: 2, type: 'dashed' },
+                        markLine: {
+                            silent: true,
+                            symbol: 'none',
+                            data: [
+                                { yAxis: 18, lineStyle: { color: '#F59E0B', type: 'dashed' }, label: { formatter: '轻度', position: 'end', fontSize: 9 } },
+                                { yAxis: 24, lineStyle: { color: '#10B981', type: 'dashed' }, label: { formatter: '正常', position: 'end', fontSize: 9 } }
+                            ]
+                        }
+                    },
+                    {
+                        name: '趋势预测',
+                        type: 'line',
+                        smooth: true,
+                        data: [...Array(mmseScores.length - 1).fill(null), mmseScores[mmseScores.length - 1], ...predictMmse],
+                        symbolSize: 0,
+                        lineStyle: { color: '#f97316', width: 2, type: 'dotted', opacity: 0.6 }
+                    }
+                ]
+            };
+            declineChart.setOption(option, true);
+
+            const declineRate = parseFloat(slope);
+            let assessment = '';
+            if (declineRate < -0.3) {
+                assessment = `<span class="text-red-500 font-medium">⬇ 认知功能明显下降</span>`;
+            } else if (declineRate < 0) {
+                assessment = `<span class="text-amber-500">↘ 认知功能轻微下降</span>`;
+            } else if (declineRate < 0.3) {
+                assessment = `<span class="text-emerald-500">→ 认知功能基本稳定</span>`;
+            } else {
+                assessment = `<span class="text-emerald-500">↗ 认知功能有所改善</span>`;
+            }
+            const container = declineChart.getDom();
+            let assessmentDiv = container.parentElement.querySelector('.decline-assessment');
+            if (!assessmentDiv) {
+                assessmentDiv = document.createElement('div');
+                assessmentDiv.className = 'decline-assessment text-xs text-center mt-2';
+                container.parentElement.appendChild(assessmentDiv);
+            }
+            assessmentDiv.innerHTML = `趋势斜率: <b>${declineRate > 0 ? '+' : ''}${declineRate.toFixed(2)}</b> | ${assessment}`;
+        }
+
+        function renderTimeline(logs) {
+            const container = document.getElementById('timelineContainer');
+            if (!container) return;
+            
+            const sortedLogs = (logs || []).slice().sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
+            const alerts = [];
+            
+            for (let i = 1; i < sortedLogs.length; i++) {
+                const prev = sortedLogs[i - 1];
+                const curr = sortedLogs[i];
+                const prevMmse = parseFloat(prev.mmse) || 30;
+                const currMmse = parseFloat(curr.mmse) || 30;
+                const prevProb = parseFloat(prev.ad_prob) || 0;
+                const currProb = parseFloat(curr.ad_prob) || 0;
+                
+                const mmseDrop = prevMmse - currMmse;
+                const probRise = currProb - prevProb;
+                
+                if (mmseDrop > 0.2 || probRise > 1.0 || currMmse < 24) {
+                    alerts.push({
+                        ...curr,
+                        mmseDrop: mmseDrop,
+                        probRise: probRise,
+                        isAcute: mmseDrop > 0.5 || probRise > 3.0
+                    });
+                }
+            }
+            
+            const recentAlerts = alerts.slice(-10).reverse();
+            
+            const countEl = document.getElementById('highRiskCount');
+            if (countEl) {
+                countEl.textContent = recentAlerts.length;
+            }
+            
+            if (recentAlerts.length === 0) {
+                container.innerHTML = '<p class="text-xs text-slate-400 text-center mt-10">认知状态稳定，无突发性恶化</p>';
+                return;
+            }
+            
+            container.innerHTML = recentAlerts.map(log => {
+                const mmse = parseFloat(log.mmse) || 0;
+                const adProb = parseFloat(log.ad_prob) || 0;
+                const isAcute = log.isAcute;
+                
+                let alertType = '';
+                let alertDetail = '';
+                
+                if (isAcute) {
+                    alertType = '高危突变';
+                    alertDetail = log.mmseDrop > 0.5 ? `较上次突降 <b class="text-red-600">${log.mmseDrop.toFixed(1)}</b> 分` : `较上次飙升 <b class="text-red-600">+${log.probRise.toFixed(1)}%</b>`;
+                } else {
+                    alertType = '持续衰退';
+                    alertDetail = log.mmse < 24 ? '已跌破正常医学阈值' : '风险呈上升趋势';
+                }
+                
+                return `
+                <div class="relative flex items-center justify-between group mb-2">
+                    <div class="flex items-center justify-center w-4 h-4 rounded-full ${isAcute ? 'bg-red-500 animate-pulse' : 'bg-orange-500'} z-10"></div>
+                    <div class="w-[calc(100%-1.5rem)] card p-2 ${isAcute ? 'bg-red-50/50 border-red-200' : 'bg-orange-50/50 border-orange-200'} border rounded-lg">
+                        <div class="flex items-center gap-2 mb-1">
+                            <span class="text-[10px] px-1.5 py-0.5 rounded ${isAcute ? 'bg-red-100 text-red-700' : 'bg-orange-100 text-orange-700'}">${alertType}</span>
+                            <span class="text-slate-400 text-[10px]">${log.timestamp || '未知时间'}</span>
+                        </div>
+                        <div class="text-[11px] text-slate-600">${alertDetail}</div>
+                        <div class="text-[11px] text-slate-600 mt-1">MMSE: <b>${mmse.toFixed(1)}</b> | AD概率: <b>${adProb.toFixed(1)}%</b></div>
+                    </div>
+                </div>`;
+            }).join('');
+        }
+
+function renderRadarChart(logs) {
+            if(!radarChart) return;
+            if (!logs || logs.length === 0) {
+                radarChart.clear();
+                radarChart.setOption({ 
+                    title: { text: '暂无声学数据', left: 'center', top: 'center', textStyle: { color: '#cbd5e1', fontSize: 12 } }
+                });
+                return;
+            }
+
+            const latestLog = logs[logs.length - 1];
+            if (!latestLog) return;
+            
+            let radarData;
+            // 优先使用后端传来的真实物理声学数据
+            if (latestLog.acoustic_radar) {
+                const ar = latestLog.acoustic_radar;
+                radarData = [
+                    Math.round(ar.speaking_rate ?? 0),
+                    Math.round(ar.pause_duration ?? 0),
+                    Math.round(ar.pitch_variability ?? 0),
+                    Math.round(ar.jitter ?? 0),
+                    Math.round(ar.shimmer ?? 0)
+                ];
+            } else {
+                // 如果没有数据，给一个安全的保底值
+                const rawARatio = latestLog.a_ratio ?? latestLog.aRatio ?? 50;
+                const rawTRatio = latestLog.t_ratio ?? latestLog.tRatio ?? 50;
+                const aRatio = rawARatio > 1 ? rawARatio / 100 : rawARatio;
+                const tRatio = rawTRatio > 1 ? rawTRatio / 100 : rawTRatio;
+                
+                radarData = [
+                    Math.round(aRatio * 30),
+                    Math.round(aRatio * 40),
+                    Math.round(aRatio * 30),
+                    Math.round(aRatio * 50),
+                    Math.round(tRatio * 40)
+                ];
+            }
+            
+            const option = {
+                tooltip: {
+                    trigger: 'item',
+                    backgroundColor: 'rgba(255,255,255,0.98)',
+                    borderColor: '#6366f1',
+                    borderWidth: 1,
+                    textStyle: { color: '#1e293b' },
+                    formatter: (params) => {
+                        const values = params.value;
+                        const names = ['语速迟缓度', '停顿异常度', '语调僵硬度', '基频微扰', '振幅微扰'];
+                        let res = `<div style="margin-bottom:6px;font-weight:bold;color:#4f46e5;border-bottom:1px solid #e2e8f0;padding-bottom:4px;">${params.name}</div>`;
+                        // 遍历雷达图的五个维度
+                        for(let i = 0; i < values.length; i++) {
+                            const val = values[i];
+                            const status = val > 66 ? '<span style="color:#ef4444">异常</span>' : val < 33 ? '<span style="color:#10b981">正常</span>' : '<span style="color:#f59e0b">轻微</span>';
+                            res += `<div style="display:flex;justify-content:space-between;gap:16px;margin-bottom:3px;font-size:11px;">
+                                      <span>${names[i]}: <b>${val} 分</b></span>
+                                      <span>${status}</span>
+                                    </div>`;
+                        }
+                        return res;
+                    }
+                },
+                legend: {
+                    show: false // 隐藏多余的图例，让雷达图更大更清晰
+                },
+                radar: {
+                    indicator: [
+                        { name: '语速迟缓', max: 100 },
+                        { name: '停顿异常', max: 100 },
+                        { name: '语调僵硬', max: 100 },
+                        { name: '基频微扰', max: 100 },
+                        { name: '振幅微扰', max: 100 }
+                    ],
+                    center: ['50%', '50%'],
+                    radius: '70%',
+                    axisName: { color: '#64748b', fontSize: 11 },
+                    splitArea: { 
+                        areaStyle: { 
+                            // 绿圈(正常)、黄圈(警告)、红圈(危险)
+                            color: [
+                                'rgba(16, 185, 129, 0.08)',
+                                'rgba(245, 158, 11, 0.08)',
+                                'rgba(239, 68, 68, 0.08)'
+                            ] 
+                        } 
+                    },
+                    splitLine: { lineStyle: { color: '#e2e8f0', width: 1 } },
+                    axisLine: { lineStyle: { color: '#cbd5e1' } }
+                },
+                series: [{
+                    type: 'radar',
+                    data: [{
+                        value: radarData,
+                        name: '声学指标 (异常度)',
+                        areaStyle: { color: 'rgba(99, 102, 241, 0.35)' },
+                        lineStyle: { color: '#6366f1', width: 2 },
+                        itemStyle: { color: '#6366f1', borderColor: '#fff', borderWidth: 2 },
+                        symbol: 'circle',
+                        symbolSize: 6
+                    }]
+                }]
+            };
+            radarChart.setOption(option, true);
+        }
+
+        async function fetchHistoryForHeatmap() {
+            if (!heatmapChart) return;
+            try {
+                const response = await fetch('/api/history');
+                const result = await response.json();
+                if (result.status === 'success' && result.data && result.data.length > 0) {
+                    const heatmapData = processHeatmapData(result.data);
+                    if (heatmapData.length > 0) {
+                        const maxCount = Math.max(...heatmapData.map(d => d[2]));
+                        document.getElementById('maxActivity').textContent = maxCount;
+                        renderHeatmapChart(heatmapData, maxCount);
+                    } else {
+                        heatmapChart.clear();
+                        heatmapChart.setOption({ title: { text: '暂无近期对话', left: 'center', top: 'center', textStyle: { color: '#cbd5e1', fontSize: 12 } } });
+                    }
+                }
+            } catch (error) {
+                heatmapChart.clear();
+                heatmapChart.setOption({ title: { text: '数据加载失败', left: 'center', top: 'center', textStyle: { color: '#f87171', fontSize: 12 } } });
+            }
+        }
+        
+        function processHeatmapData(logs) {
+            const grid = {};
+            const weekdays = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+            const fourteenDaysAgo = new Date();
+            fourteenDaysAgo.setDate(fourteenDaysAgo.getDate() - 14);
+            const cutoffTime = fourteenDaysAgo.getTime();
+            
+            logs.forEach(log => {
+                if(log.role !== 'user' || !log.timestamp) return;
+                try {
+                    let dt;
+                    try { dt = new Date(log.timestamp); } 
+                    catch(e) { dt = new Date(log.timestamp.replace(/-/g, '/')); }
+                    
+                    if (isNaN(dt.getTime()) || dt.getTime() < cutoffTime) return;
+                    
+                    const dayOfWeek = dt.getDay();
+                    const hour = dt.getHours();
+                    const key = `${dayOfWeek}-${hour}`;
+                    grid[key] = (grid[key] || 0) + 1;
+                } catch(e) {}
+            });
+            
+            const data = Object.entries(grid).map(([key, count]) => {
+                const [day, hour] = key.split('-').map(Number);
+                return [hour, day, count, `${weekdays[day]} ${hour}:00`];
+            });
+            return data;
+        }
+        
+        async function renderHeatmapChart(heatmapData, maxCount) {
+            if (!heatmapChart) return;
+            const weekdays = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+            const hours = Array.from({ length: 24 }, (_, i) => `${i}:00`);
+            const max = maxCount || 10;
+            
+            if (!heatmapData || heatmapData.length === 0) return;
+            
+            const option = {
+                tooltip: {
+                    formatter: (params) => {
+                        const d = params.data;
+                        return `<b>${d[3]}</b><br/>对话次数: <b>${d[2]}</b>次`;
+                    },
+                    backgroundColor: 'rgba(255,255,255,0.98)',
+                    borderColor: '#f59e0b',
+                    borderWidth: 1
+                },
+                grid: { left: '10%', right: '16%', bottom: '10%', top: '5%', containLabel: true },
+                xAxis: {
+                    type: 'category',
+                    data: hours,
+                    axisLine: { lineStyle: { color: '#e2e8f0' } },
+                    axisLabel: { color: '#64748b', fontSize: 10 },
+                    axisTick: { show: false }
+                },
+                yAxis: {
+                    type: 'category',
+                    data: weekdays,
+                    axisLine: { show: false },
+                    axisLabel: { color: '#64748b', fontSize: 10 },
+                    axisTick: { show: false }
+                },
+                visualMap: {
+                    min: 0,
+                    max: Math.max(max, 5),
+                    calculable: true,
+                    dimension: 2,
+                    right: '2%',
+                    top: 'center',
+                    itemWidth: 14,
+                    itemHeight: 100,
+                    inRange: {
+                        color: ['#fef9c3', '#fde047', '#facc15', '#f97316', '#ea580c', '#dc2626']
+                    },
+                    textStyle: { color: '#64748b', fontSize: 9 }
+                },
+                series: [{
+                    type: 'heatmap',
+                    data: heatmapData,
+                    label: { show: true, fontSize: 10, color: '#fff', fontWeight: 'bold' },
+                    emphasis: { itemStyle: { shadowBlur: 15, shadowColor: 'rgba(0, 0, 0, 0.5)' } },
+                    itemStyle: { borderColor: '#fff', borderWidth: 3, borderRadius: 4 }
+                }]
+            };
+            heatmapChart.setOption(option, true);
+        }
+
+        async function fetchProfileForm() {
+            try {
+                const res = await fetch('/api/profile');
+                const data = await res.json();
+                document.getElementById('elderName').value = data.name || '';
+                document.getElementById('medicalHistory').value = data.medical_history || '';
+                document.getElementById('personality').value = data.personality || '';
+            } catch (e) {}
+        }
+
+        async function saveProfile() {
+            const btn = event.currentTarget;
+            const originalText = btn.innerHTML;
+            btn.innerHTML = '<i data-lucide="loader" class="w-4 h-4 animate-spin"></i> 保存中...';
+            lucide.createIcons();
+            const data = {
+                name: document.getElementById('elderName').value,
+                medical_history: document.getElementById('medicalHistory').value,
+                personality: document.getElementById('personality').value
+            };
+            try {
+                await fetch('/api/profile', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+                btn.innerHTML = '<i data-lucide="check" class="w-4 h-4"></i> 已保存';
+                lucide.createIcons();
+                setTimeout(() => { btn.innerHTML = originalText; lucide.createIcons(); }, 2000);
+            } catch (e) { alert("保存失败"); }
+        }
+
+        async function fetchMemories() {
+            const table = document.getElementById('memoryTable');
+            table.innerHTML = '<tr><td colspan="3" class="px-6 py-12 text-center text-slate-400">加载中...</td></tr>';
+            try {
+                const response = await fetch('/api/memories');
+                const result = await response.json();
+                if (result.status === 'success' && result.data && result.data.length > 0) {
+                    table.innerHTML = result.data.reverse().map(mem => `
+                        <tr class="hover:bg-slate-50">
+                            <td class="px-6 py-4 text-xs font-mono text-slate-400">${mem.id.substring(0,8)}...</td>
+                            <td class="px-6 py-4 text-sm text-slate-800">${mem.content}</td>
+                            <td class="px-6 py-4 text-right"> 
+                                <button onclick="deleteMemory('${mem.id}')" class="text-xs text-red-500 hover:bg-red-50 px-3 py-1.5 rounded">删除</button>
+                            </td>
+                        </tr>
+                    `).join('');
+                } else {
+                    table.innerHTML = '<tr><td colspan="3" class="px-6 py-12 text-center text-slate-400">暂无记忆</td></tr>';
+                }
+            } catch (e) {
+                table.innerHTML = '<tr><td colspan="3" class="px-6 py-12 text-center text-red-400">获取失败</td></tr>';
+            }
+        }
+
+        async function deleteMemory(id) {
+            if(!confirm('确定删除这条记忆吗？')) return;
+            try {
+                const res = await fetch(`/api/memories?id=${id}`, { method: 'DELETE' });
+                const result = await res.json();
+                if(result.status === 'success') fetchMemories();
+            } catch (e) {}
+        }
+
+        async function fetchHistory() {
+            const container = document.getElementById('historyContainer');
+            container.innerHTML = '<p class="text-center text-slate-400 py-10">加载中...</p>';
+            historyRecordIndices = [];
+            clearHistorySelection();
+            try {
+                const dateFilter = document.getElementById('historyDate').value;
+                const url = dateFilter ? `/api/history?date=${dateFilter}` : '/api/history';
+                const response = await fetch(url);
+                const result = await response.json();
+                if (result.status === 'success' && result.data && result.data.length > 0) {
+                    const logs = result.data.reverse();
+                    const originalIndices = logs.map((_, i) => logs.length - 1 - i);
+                    container.innerHTML = logs.map((log, i) => {
+                        const isUser = log.role === 'user';
+                        const bubbleClass = isUser ? 'bg-indigo-500 text-white' : 'bg-white border border-slate-200 text-slate-800';
+                        historyRecordIndices.push(originalIndices[i]);
+                        return `
+                        <div class="flex items-start gap-3 group hover:bg-slate-100 rounded-lg p-2 -mx-2 transition-colors cursor-pointer" onclick="toggleHistorySelection(${i})">
+                            <div class="flex items-center justify-center w-6 h-6 mt-2 flex-shrink-0">
+                                <span class="history-checkbox w-5 h-5 rounded-full border-2 border-slate-300 flex items-center justify-center transition-all ${isSelectedHistory(i) ? 'bg-red-500 border-red-500' : ''}">
+                                    ${isSelectedHistory(i) ? '<svg class="w-3 h-3 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"></path></svg>' : ''}
+                                </span>
+                            </div>
+                            <div class="flex flex-col ${isUser ? 'items-end' : 'items-start'} flex-1">
+                                <span class="text-[10px] text-slate-400 mb-1">${log.timestamp}</span>
+                                <div class="px-4 py-3 rounded-2xl max-w-[80%] ${bubbleClass}">
+                                    <p class="text-sm">${escapeHtml(log.text)}</p>
+                                </div>
+                            </div>
+                        </div>`;
+                    }).join('');
+                } else {
+                    container.innerHTML = '<p class="text-center text-slate-400 py-10">暂无对话记录</p>';
+                }
+            } catch (e) {
+                container.innerHTML = '<p class="text-center text-red-400 py-10">加载失败</p>';
+            }
+        }
+
+        function isSelectedHistory(displayIndex) { return selectedHistorySet.has(displayIndex); }
+        
+        function toggleHistorySelection(displayIndex) {
+            if (selectedHistorySet.has(displayIndex)) selectedHistorySet.delete(displayIndex);
+            else selectedHistorySet.add(displayIndex);
+            const checkboxes = document.querySelectorAll('.history-checkbox');
+            if (checkboxes[displayIndex]) {
+                const checkbox = checkboxes[displayIndex];
+                if (selectedHistorySet.has(displayIndex)) {
+                    checkbox.classList.add('bg-red-500', 'border-red-500');
+                    checkbox.innerHTML = '<svg class="w-3 h-3 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"></path></svg>';
+                } else {
+                    checkbox.classList.remove('bg-red-500', 'border-red-500');
+                    checkbox.innerHTML = '';
+                }
+            }
+        }
+        
+        function getSelectedHistoryIndices() {
+            return Array.from(selectedHistorySet).map(displayIdx => historyRecordIndices[displayIdx]).filter(idx => idx !== undefined);
+        }
+        
+        function clearHistorySelection() { selectedHistorySet.clear(); }
+
+        async function deleteSelectedHistory() {
+            const selectedIds = getSelectedHistoryIndices();
+            if (selectedIds.length === 0) return alert('请先选择要删除的记录');
+            if(!confirm(`确定要删除选中的 ${selectedIds.length} 条记录吗？此操作不可恢复！`)) return;
+            try {
+                let successCount = 0; let failCount = 0;
+                for (const index of selectedIds.sort((a, b) => b - a)) {
+                    const res = await fetch('/api/history', {
+                        method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ index: index })
+                    });
+                    const result = await res.json();
+                    if (result.status === 'success') successCount++; else failCount++;
+                }
+                alert(failCount === 0 ? `成功删除 ${successCount} 条记录` : `删除完成：成功 ${successCount} 条，失败 ${failCount} 条`);
+                clearHistorySelection(); fetchHistory();
+            } catch (e) { alert('网络请求失败'); }
+        }
+
+        async function clearAllHistory() {
+            if(!confirm('确定要清空所有对话记录吗？此操作不可恢复！')) return;
+            try {
+                const res = await fetch('/api/history', { method: 'DELETE' });
+                const result = await res.json();
+                if(result.status === 'success') { alert('对话记录已清空'); fetchHistory(); }
+                else { alert('删除失败: ' + (result.message || '未知错误')); }
+            } catch (e) { alert('网络请求失败'); }
+        }
+
+        function updateFileName() {
+            const input = document.getElementById('fileInput');
+            const display = document.getElementById('fileNameDisplay');
+            if (input.files.length > 0) {
+                display.innerText = "已选择: " + input.files[0].name;
+                display.classList.remove('hidden');
+            }
+        }
+
+        async function uploadKnowledge() {
+            const input = document.getElementById('fileInput');
+            if (input.files.length === 0) return alert("请先选择文档！");
+            const btn = document.getElementById('uploadBtn');
+            const originalText = btn.innerHTML;
+            btn.innerHTML = '<i data-lucide="loader" class="w-4 h-4 animate-spin"></i> 处理中...';
+            lucide.createIcons();
+            btn.disabled = true;
+            const formData = new FormData();
+            formData.append('file', input.files[0]);
+            try {
+                const response = await fetch('/api/knowledge', { method: 'POST', body: formData });
+                const result = await response.json();
+                if (result.status === 'success') {
+                    btn.innerHTML = '<i data-lucide="check" class="w-4 h-4"></i> 导入成功';
+                    lucide.createIcons();
+                    input.value = '';
+                    document.getElementById('fileNameDisplay').classList.add('hidden');
+                    fetchKnowledgeList();
+                } else {
+                    alert("上传失败: " + result.message);
+                    btn.innerHTML = originalText;
+                }
+            } catch (e) { alert("网络错误"); btn.innerHTML = originalText; }
+            setTimeout(() => { btn.innerHTML = originalText; btn.disabled = false; lucide.createIcons(); }, 3000);
+        }
+
+        async function submitTextKnowledge() {
+            const title = document.getElementById('knowledgeTitle').value.trim();
+            const content = document.getElementById('knowledgeContent').value.trim();
+            if (!content) return alert("请输入知识内容！");
+            const btn = event.target;
+            const originalText = btn.innerHTML;
+            btn.innerHTML = '<i data-lucide="loader" class="w-4 h-4 animate-spin"></i> 提交中...';
+            lucide.createIcons();
+            btn.disabled = true;
+            try {
+                const response = await fetch('/api/knowledge/text', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: title, content: content })
+                });
+                const result = await response.json();
+                if (result.status === 'success') {
+                    alert("知识入库成功！");
+                    document.getElementById('knowledgeTitle').value = '';
+                    document.getElementById('knowledgeContent').value = '';
+                    fetchKnowledgeList();
+                } else { alert("提交失败: " + result.message); }
+            } catch (e) { alert("网络错误"); }
+            btn.innerHTML = originalText;
+            btn.disabled = false;
+            lucide.createIcons();
+        }
+
+        async function fetchKnowledgeList() {
+            const table = document.getElementById('knowledgeTable');
+            table.innerHTML = '<tr><td colspan="4" class="px-6 py-12 text-center text-slate-400">加载中...</td></tr>';
+            try {
+                const response = await fetch('/api/knowledge/list');
+                const result = await response.json();
+                const docs = result.documents || result.data || [];
+                if (result.status === 'success' && docs.length > 0) {
+                    let rows = [];
+                    docs.forEach(doc => {
+                        if (doc.chunks && doc.chunks.length > 0) {
+                            doc.chunks.forEach(chunk => { rows.push({source: doc.source, ...chunk}); });
+                        } else {
+                            rows.push({source: doc.source, id: doc.id || '', content: doc.content || '', chunk_count: doc.chunk_count || 0});
+                        }
+                    });
+                    if (rows.length > 0) {
+                        table.innerHTML = rows.map(item => `
+                            <tr class="hover:bg-slate-50">
+                                <td class="px-6 py-4"><span class="px-2 py-1 bg-amber-100 text-amber-700 text-xs font-medium rounded">${escapeHtml(item.source || '未知')}</span></td>
+                                <td class="px-6 py-4 text-xs font-mono text-slate-400">${(item.id || '').substring(0, 12)}...</td>
+                                <td class="px-6 py-4 text-sm text-slate-700 max-w-0"><div class="truncate" title="${escapeHtml(item.content || '')}">${escapeHtml(item.content || '')}</div></td>
+                                <td class="px-6 py-4 text-right"><button onclick="deleteKnowledgeBySource('${escapeHtml(item.source || '')}')" class="text-xs text-red-500 hover:bg-red-50 px-3 py-1.5 rounded transition-colors">删除</button></td>
+                            </tr>
+                        `).join('');
+                    } else { table.innerHTML = '<tr><td colspan="4" class="px-6 py-12 text-center text-slate-400">暂无知识切片</td></tr>'; }
+                } else { table.innerHTML = '<tr><td colspan="4" class="px-6 py-12 text-center text-slate-400">暂无知识切片</td></tr>'; }
+            } catch (e) { table.innerHTML = '<tr><td colspan="4" class="px-6 py-12 text-center text-red-400">获取失败: ' + e.message + '</td></tr>'; }
+        }
+
+        async function deleteKnowledgeBySource(source) {
+            if(!confirm('确定删除文档「' + source + '」下的所有切片吗？')) return;
+            try {
+                const res = await fetch(`/api/knowledge?source=${encodeURIComponent(source)}`, { method: 'DELETE' });
+                const result = await res.json();
+                if(result.status === 'success') { alert('已删除文档「' + source + '」'); fetchKnowledgeList(); }
+                else { alert('删除失败: ' + (result.message || '未知错误')); }
+            } catch (e) { alert('网络请求失败'); }
+        }
+
+        async function sendCopilotMessage() {
+            const input = document.getElementById('copilotInput');
+            const message = input.value.trim();
+            if (!message) return;
+            const btn = document.getElementById('copilotBtn');
+            const container = document.getElementById('copilotMessages');
+            addCopilotMessage('user', message);
+            input.value = '';
+            btn.disabled = true;
+            btn.innerHTML = '<i data-lucide="loader" class="w-4 h-4 animate-spin"></i>';
+            lucide.createIcons();
+            try {
+                const res = await fetch('/api/copilot/chat', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question: message })
+                });
+                const result = await res.json();
+                if (result.status === 'success') { addCopilotMessage('assistant', result.answer); }
+                else { addCopilotMessage('assistant', '系统异常: ' + (result.message || '未知错误')); }
+            } catch (e) { addCopilotMessage('assistant', '网络请求失败'); }
+            btn.disabled = false; btn.innerHTML = '发送'; lucide.createIcons();
+            container.scrollTop = container.scrollHeight;
+        }
+
+        function addCopilotMessage(role, content) {
+            const container = document.getElementById('copilotMessages');
+            const isUser = role === 'user';
+            const bubbleClass = isUser ? 'bg-indigo-500 text-white' : 'bg-white border border-slate-200 text-slate-800';
+            const div = document.createElement('div');
+            div.className = 'flex ' + (isUser ? 'justify-end' : 'justify-start');
+            div.innerHTML = `<div class="max-w-[80%] rounded-2xl px-5 py-3 ${bubbleClass}"><p class="text-sm">${escapeHtml(content)}</p></div>`;
+            container.appendChild(div);
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        async function sendFamilyMessage() {
+            const message = document.getElementById('familyMessage').value.trim();
+            if (!message) return alert('请输入留言内容');
+            try {
+                const res = await fetch('/api/family_message', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: message })
+                });
+                const result = await res.json();
+                if (result.status === 'success') { alert('留言已送达，将在下次对话时播报'); document.getElementById('familyMessage').value = ''; fetchMessages(); }
+                else { alert('发送失败: ' + result.message); }
+            } catch (e) { alert('网络请求失败'); }
+        }
+
+        function triggerManualAD() {
+            if (adTriggering) return alert('检测正在进行中，请稍候...');
+            if(!confirm("确定要对近期对话进行 分析吗？(需要后台运算数秒)")) return;
+            const btn = document.getElementById('btnTriggerAD');
+            const originalHTML = btn.innerHTML;
+            btn.innerHTML = '<i data-lucide="loader" class="w-4 h-4 animate-spin"></i> 分析中...';
+            btn.disabled = true;
+            adTriggering = true;
+            
+            fetch('/api/trigger_ad', { method: 'POST', headers: { 'Content-Type': 'application/json' } })
+            .then(response => response.json())
+            .then(data => {
+                if(data.status === 'success') {
+                    const toast = document.createElement('div');
+                    toast.className = 'fixed top-20 right-4 bg-emerald-500 text-white px-6 py-3 rounded-lg shadow-lg z-50 flex items-center gap-2';
+                    toast.innerHTML = '<i data-lucide="check-circle" class="w-5 h-5"></i> ' + data.message;
+                    document.body.appendChild(toast);
+                    lucide.createIcons();
+                    setTimeout(() => toast.remove(), 4000);
+                    setTimeout(() => fetchHealthData(), 3000);
+                } else { alert("⚠️ " + data.message); }
+            })
+            .catch(error => { alert("网络请求失败: " + error); })
+            .finally(() => {
+                btn.innerHTML = originalHTML; btn.disabled = false; adTriggering = false; lucide.createIcons();
+            });
+        }
+
+        async function fetchMessages() {
+            const container = document.getElementById('messageHistory');
+            container.innerHTML = '<p class="text-sm text-slate-400 text-center py-4">加载中...</p>';
+            try {
+                const res = await fetch('/api/family_message');
+                const result = await res.json();
+                if (result.status === 'success' && result.data && result.data.length > 0) {
+                    container.innerHTML = result.data.map(msg => {
+                        const isElder = msg.from === 'elder';
+                        const senderClass = isElder ? 'text-emerald-600' : 'text-indigo-600';
+                        const senderName = isElder ? '长辈' : '家属';
+                        const statusHtml = isElder ? '' : (msg.read ? '<span class="text-xs text-emerald-500 mt-1 flex items-center gap-1"><i data-lucide="check-circle" class="w-3 h-3"></i> 已播报</span>' : '<span class="text-xs text-amber-500 mt-1 flex items-center gap-1"><i data-lucide="clock" class="w-3 h-3"></i> 待播报</span>');
+                        return `
+                            <div class="bg-white rounded-lg p-3 border border-slate-200">
+                                <div class="flex justify-between items-start mb-1">
+                                    <span class="text-xs font-medium ${senderClass}">${senderName}</span>
+                                    <span class="text-xs text-slate-400">${msg.timestamp}</span>
+                                </div>
+                                <p class="text-sm text-slate-700">${escapeHtml(msg.message)}</p>
+                                ${statusHtml}
+                            </div>
+                        `;
+                    }).join('');
+                    lucide.createIcons();
+                } else { container.innerHTML = '<p class="text-sm text-slate-400 text-center py-4">暂无留言记录</p>'; }
+            } catch (e) { container.innerHTML = '<p class="text-sm text-red-400 text-center py-4">加载失败: ' + e.message + '</p>'; }
+        }
+
+        async function loadSystemConfig() {
+            try {
+                const res = await fetch('/api/system_config');
+                const result = await res.json();
+                if (result.status === 'success' && result.data) {
+                    const config = result.data;
+                    const persona = config.ai_persona || 'family';
+                    document.querySelectorAll('input[name="ai_persona"]').forEach(radio => { radio.checked = (radio.value === persona); });
+                    document.getElementById('custom_therapy').value = config.custom_therapy || '';
+                    if (document.getElementById('reminderEnabled')) document.getElementById('reminderEnabled').checked = config.reminder_enabled !== false;
+                    if (document.getElementById('reminderInterval')) document.getElementById('reminderInterval').value = config.reminder_interval || 30;
+                    if (document.getElementById('dndStart')) document.getElementById('dndStart').value = config.dnd_start || '22:00';
+                    if (document.getElementById('dndEnd')) document.getElementById('dndEnd').value = config.dnd_end || '08:00';
+                    if (document.getElementById('ttsSpeed')) {
+                        const speed = config.tts_speed || 1;
+                        document.getElementById('ttsSpeed').value = speed;
+                        updateSpeedLabel(speed);
+                    }
+                    if (document.getElementById('ttsVoice')) document.getElementById('ttsVoice').value = config.tts_voice || 'female-shaonv';
+                    if (document.getElementById('adAnalyzeTurns')) document.getElementById('adAnalyzeTurns').value = config.ad_analyze_turns || 3;
+                    if (document.getElementById('cognitiveStatus')) document.getElementById('cognitiveStatus').value = config.cognitive_status || 'normal';
+                    if (document.getElementById('llmTemperature')) {
+                        const temp = config.llm_temperature || 0.7;
+                        document.getElementById('llmTemperature').value = temp;
+                        document.getElementById('llmTemperatureValue').innerText = temp;
+                    }
+                    if (document.getElementById('memorySensitivity')) {
+                        const sens = config.memory_sensitivity || 0.3;
+                        document.getElementById('memorySensitivity').value = sens;
+                        document.getElementById('memorySensitivityValue').innerText = sens;
+                    }
+                }
+            } catch (e) { console.error('加载配置失败:', e); }
+        }
+        
+        document.addEventListener('DOMContentLoaded', function() {
+            const llmTempSlider = document.getElementById('llmTemperature');
+            if (llmTempSlider) llmTempSlider.addEventListener('input', function() { document.getElementById('llmTemperatureValue').innerText = this.value; });
+            const memSensSlider = document.getElementById('memorySensitivity');
+            if (memSensSlider) memSensSlider.addEventListener('input', function() { document.getElementById('memorySensitivityValue').innerText = this.value; });
+            const ttsSpeedSlider = document.getElementById('ttsSpeed');
+            if (ttsSpeedSlider) ttsSpeedSlider.addEventListener('input', function() { updateSpeedLabel(this.value); });
+        });
+
+        async function saveSystemConfig() {
+            const btn = document.getElementById('btnSaveConfig');
+            const originalText = btn.innerHTML;
+            btn.innerHTML = '<i data-lucide="loader" class="w-4 h-4 animate-spin"></i> 保存中...';
+            lucide.createIcons();
+            btn.disabled = true;
+            
+            let selectedPersona = 'family';
+            document.querySelectorAll('input[name="ai_persona"]').forEach(radio => { if (radio.checked) selectedPersona = radio.value; });
+            
+            const configData = {
+                ai_persona: selectedPersona,
+                custom_therapy: document.getElementById('custom_therapy').value,
+                reminder_enabled: document.getElementById('reminderEnabled') ? document.getElementById('reminderEnabled').checked : true,
+                reminder_interval: parseInt(document.getElementById('reminderInterval') ? document.getElementById('reminderInterval').value : 30),
+                dnd_start: document.getElementById('dndStart') ? document.getElementById('dndStart').value : '22:00',
+                dnd_end: document.getElementById('dndEnd') ? document.getElementById('dndEnd').value : '08:00',
+                tts_speed: parseFloat(document.getElementById('ttsSpeed') ? document.getElementById('ttsSpeed').value : 1),
+                tts_voice: document.getElementById('ttsVoice') ? document.getElementById('ttsVoice').value : 'female-shaonv',
+                ad_analyze_turns: parseInt(document.getElementById('adAnalyzeTurns') ? document.getElementById('adAnalyzeTurns').value : 3),
+                cognitive_status: document.getElementById('cognitiveStatus') ? document.getElementById('cognitiveStatus').value : 'normal',
+                llm_temperature: parseFloat(document.getElementById('llmTemperature') ? document.getElementById('llmTemperature').value : 0.7),
+                memory_sensitivity: parseFloat(document.getElementById('memorySensitivity') ? document.getElementById('memorySensitivity').value : 0.3)
+            };
+            
+            try {
+                const res = await fetch('/api/system_config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(configData) });
+                const result = await res.json();
+                if (result.status === 'success') alert('配置已保存并生效');
+                else alert('保存失败');
+            } catch (e) { alert('网络请求失败'); }
+            
+            btn.innerHTML = originalText;
+            btn.disabled = false;
+            lucide.createIcons();
+        }
+    </script>
+</body>
+</html>

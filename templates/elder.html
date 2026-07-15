@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>小康智能伴侣</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.0.1/socket.io.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        body { 
+            background: linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%);
+            font-family: 'Microsoft YaHei', -apple-system, BlinkMacSystemFont, sans-serif;
+            user-select: none;
+        }
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.85);
+            backdrop-filter: blur(24px);
+            border-top: 1px solid rgba(255, 255, 255, 0.6);
+        }
+        .ptt-btn {
+            transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+            touch-action: none;
+        }
+        .ptt-btn:active {
+            transform: scale(0.92);
+            box-shadow: inset 0 8px 16px rgba(0, 0, 0, 0.15);
+        }
+        .recording-pulse {
+            animation: breathe 2s ease-in-out infinite;
+        }
+        @keyframes breathe {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.5), 0 8px 25px rgba(239, 68, 68, 0.3); }
+            50% { box-shadow: 0 0 0 20px rgba(239, 68, 68, 0), 0 8px 25px rgba(239, 68, 68, 0.3); }
+        }
+        .status-dot {
+            width: 10px; height: 10px; border-radius: 50%; transition: background-color 0.3s ease;
+        }
+        .status-idle { background-color: #10b981; }
+        .status-recording { background-color: #ef4444; animation: pulse 1s ease-in-out infinite; }
+        .status-thinking { background-color: #f59e0b; animation: pulse 0.8s ease-in-out infinite; }
+        .status-speaking { background-color: #3b82f6; animation: pulse 0.6s ease-in-out infinite; }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.7; transform: scale(1.1); }
+        }
+        .msg-fade-in {
+            animation: msgSlide 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+        @keyframes msgSlide {
+            from { opacity: 0; transform: translateY(16px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .sos-btn {
+            animation: sosPulse 2s ease-in-out infinite;
+        }
+        @keyframes sosPulse {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.6), 0 8px 25px rgba(239, 68, 68, 0.4); }
+            50% { box-shadow: 0 0 0 15px rgba(239, 68, 68, 0), 0 8px 25px rgba(239, 68, 68, 0.4); }
+        }
+        .sos-btn:active {
+            animation: none; transform: scale(0.95);
+        }
+    </style>
+</head>
+<body class="h-screen w-screen flex flex-col overflow-hidden text-slate-800">
+    <header class="w-full px-10 py-5 flex justify-between items-center bg-white/60 backdrop-blur-md shadow-sm border-b border-slate-200/50">
+        <div class="flex flex-col">
+            <span id="dateDisplay" class="text-lg font-medium text-slate-500 tracking-wide">加载中...</span>
+        </div>
+        <div class="flex items-center gap-8">
+            <button id="msgBtn" class="relative p-2 rounded-full hover:bg-slate-100 transition-colors" title="家属留言">
+                <i data-lucide="message-circle" class="w-6 h-6 text-slate-600"></i>
+                <span id="msgBadge" class="hidden absolute -top-1 -right-1 w-5 h-5 bg-red-500 text-white text-xs rounded-full flex items-center justify-center">0</span>
+            </button>
+            <div id="weatherDisplay" class="text-xl text-slate-600 flex items-center gap-2">
+                <i data-lucide="cloud" class="w-5 h-5"></i><span>--</span>
+            </div>
+            <div class="text-4xl font-bold text-slate-800 tracking-wider font-mono" id="timeDisplay">00:00</div>
+        </div>
+    </header>
+
+    <div id="msgModal" class="fixed inset-0 z-50 hidden">
+        <div class="absolute inset-0 bg-black/50" onclick="closeMsgModal()"></div>
+        <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-md bg-white rounded-2xl shadow-2xl p-6">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="text-xl font-bold text-slate-800">家属留言</h3>
+                <button onclick="closeMsgModal()" class="p-1 hover:bg-slate-100 rounded-full"><i data-lucide="x" class="w-6 h-6"></i></button>
+            </div>
+            <div id="msgList" class="space-y-3 max-h-[300px] overflow-y-auto mb-4">
+                <p class="text-slate-400 text-center py-4">暂无留言</p>
+            </div>
+            <div class="flex gap-2">
+                <input type="text" id="quickReply" placeholder="回复..." class="flex-1 border border-slate-300 rounded-lg px-3 py-2 text-sm">
+                <button onclick="sendQuickReply()" class="px-4 bg-indigo-600 text-white rounded-lg text-sm">发送</button>
+            </div>
+        </div>
+    </div>
+
+    <main class="flex-1 overflow-hidden flex flex-col justify-end p-8 w-full max-w-6xl mx-auto pb-6">
+        <div id="welcomeState" class="text-center w-full py-16 transition-all duration-500">
+            <div class="flex justify-center mb-8">
+                <div class="w-32 h-32 rounded-full bg-gradient-to-br from-orange-100 to-orange-200 flex items-center justify-center shadow-lg">
+                    <i data-lucide="wave-right" class="w-16 h-16 text-orange-500"></i>
+                </div>
+            </div>
+            <h2 class="text-4xl text-slate-700 font-bold tracking-wide">今天想聊点什么？</h2>
+        </div>
+        <div id="chatContainer" class="w-full flex flex-col gap-6 hidden h-full overflow-y-auto pb-4 scroll-smooth pr-2">
+        </div>
+    </main>
+
+    <div class="glass-panel w-full rounded-t-[40px] p-6 pb-10 shadow-[0_-20px_60px_rgba(0,0,0,0.05)] flex flex-col items-center justify-center relative z-10 gap-5">
+        <div class="flex items-center gap-3 bg-white/80 px-6 py-2.5 rounded-full border border-slate-200/50">
+            <span id="statusIndicator" class="status-dot status-idle"></span>
+            <span id="statusText" class="text-lg text-slate-600 font-medium tracking-wide">准备就绪</span>
+        </div>
+        
+        <div class="flex items-center justify-center gap-6 w-full max-w-5xl px-4">
+            <button id="sosBtn" class="sos-btn w-16 h-16 shrink-0 rounded-full bg-gradient-to-b from-red-500 to-red-600 text-white flex items-center justify-center shadow-[0_8px_25px_rgba(239,68,68,0.5)]">
+                <i data-lucide="sos" class="w-7 h-7"></i>
+            </button>
+
+            <button id="pttBtn" class="ptt-btn w-28 h-28 shrink-0 rounded-full bg-gradient-to-b from-orange-500 to-orange-600 text-white flex items-center justify-center shadow-[0_8px_25px_rgba(249,115,22,0.4)]">
+                <i data-lucide="mic" class="w-12 h-12"></i>
+            </button>
+
+            <div class="flex flex-1 items-center bg-white border-2 border-slate-200 rounded-full shadow-inner overflow-hidden h-24 focus-within:border-orange-400 focus-within:ring-4 focus-within:ring-orange-100/50 transition-all">
+                <input type="text" id="textInput" placeholder="在这里输入文字..." class="flex-1 bg-transparent text-3xl px-8 py-4 outline-none text-slate-700 placeholder-slate-300" autocomplete="off">
+                <button id="sendBtn" class="w-32 h-full bg-slate-100 text-slate-600 text-2xl font-semibold hover:bg-slate-200 active:bg-slate-300 transition-colors flex items-center justify-center gap-2">
+                    发送<i data-lucide="send" class="w-5 h-5"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            lucide.createIcons();
+
+            function updateClock()
+            {
+                const now = new Date();
+                const days = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
+                document.getElementById('dateDisplay').innerText = `${now.getFullYear()}年${now.getMonth()+1}月${now.getDate()}日 ${days[now.getDay()]}`;
+                document.getElementById('timeDisplay').innerText = now.toLocaleTimeString('zh-CN', {hour: '2-digit', minute:'2-digit'});
+            }
+            setInterval(updateClock, 1000); updateClock();
+
+            // ============ 天气加载 ============
+            async function loadWeather() {
+                try {
+                    const res = await fetch('/api/weather');
+                    const result = await res.json();
+                    if (result.status === 'success' && result.data) {
+                        const d = result.data;
+                        const iconMap = {
+                            'Sunny': 'sun', 'Clear': 'sun', 'Partly cloudy': 'cloud-sun',
+                            'Cloudy': 'cloud', 'Overcast': 'cloud', 'Mist': 'cloud',
+                            'Fog': 'cloud', 'Light rain': 'cloud-rain', 'Heavy rain': 'cloud-rain',
+                            'Snow': 'snowflake', 'Thunderstorm': 'cloud-lightning'
+                        };
+                        const icon = iconMap[d.weather] || 'cloud';
+                        document.getElementById('weatherDisplay').innerHTML = 
+                            `<i data-lucide="${icon}" class="w-5 h-5"></i><span>${d.temp}°C ${d.weather}</span>`;
+                        lucide.createIcons();
+                    }
+                } catch (e) {
+                    document.getElementById('weatherDisplay').innerHTML = 
+                        `<i data-lucide="cloud" class="w-5 h-5"></i><span>--</span>`;
+                }
+            }
+            loadWeather();
+            setInterval(loadWeather, 30 * 60 * 1000); // 每30分钟刷新
+
+            // ============ 家属留言加载 ============
+            async function loadMessages() {
+                try {
+                    const res = await fetch('/api/family_message');
+                    const result = await res.json();
+                    if (result.status === 'success' && result.data) {
+                        const messages = result.data;
+                        const unread = messages.filter(m => !m.read);
+                        
+                        // 更新未读徽章
+                        const badge = document.getElementById('msgBadge');
+                        if (unread.length > 0) {
+                            badge.textContent = unread.length;
+                            badge.classList.remove('hidden');
+                        } else {
+                            badge.classList.add('hidden');
+                        }
+                        
+                        // 渲染留言列表
+                        const msgList = document.getElementById('msgList');
+                        if (messages.length === 0) {
+                            msgList.innerHTML = '<p class="text-slate-400 text-center py-4">暂无留言</p>';
+                        } else {
+                            msgList.innerHTML = messages.slice(0, 10).map(m => `
+                                <div class="p-3 rounded-lg ${m.from === 'elder' ? 'bg-orange-50 border border-orange-200' : 'bg-slate-50 border border-slate-200'}">
+                                    <div class="flex justify-between items-start mb-1">
+                                        <span class="text-xs font-medium ${m.from === 'elder' ? 'text-orange-600' : 'text-slate-600'}">
+                                            ${m.from === 'elder' ? '我' : '家人'}
+                                        </span>
+                                        <span class="text-xs text-slate-400">${m.timestamp || ''}</span>
+                                    </div>
+                                    <p class="text-sm text-slate-700">${escapeHtml(m.message || '')}</p>
+                                </div>
+                            `).join('');
+                        }
+                        
+                        // 标记所有留言为已读
+                        fetch('/api/family_message/read_all', {method: 'POST'}).catch(() => {});
+                    }
+                } catch (e) {
+                    console.error('留言加载失败:', e);
+                }
+            }
+
+            function escapeHtml(text) {
+                const div = document.createElement('div');
+                div.textContent = text;
+                return div.innerHTML;
+            }
+
+            document.getElementById('msgBtn').addEventListener('click', () => {
+                loadMessages();
+                document.getElementById('msgModal').classList.remove('hidden');
+            });
+            
+            loadMessages();
+            setInterval(loadMessages, 60000);
+
+            const socket = io();
+            const btn = document.getElementById('pttBtn');
+
+            socket.on('connect', () => { setStatus('idle', '已连接'); });
+            socket.on('disconnect', () => { setStatus('idle', '连接断开'); });
+
+            socket.on('status', (data) => {
+                const stateMap = { 'idle': '准备就绪', 'thinking': '正在思考', 'speaking': '正在回答', 'recording': '正在录音' };
+                setStatus(data.state, data.msg || stateMap[data.state] || '准备就绪');
+            });
+
+            function setStatus(state, text) {
+                const ind = document.getElementById('statusIndicator');
+                document.getElementById('statusText').innerText = text;
+                ind.className = 'status-dot';
+                if (state === 'idle') ind.classList.add('status-idle');
+                else if (state === 'recording') ind.classList.add('status-recording');
+                else if (state === 'thinking') ind.classList.add('status-thinking');
+                else if (state === 'speaking') ind.classList.add('status-speaking');
+            }
+
+            // 🌟 核心防抖锁与全局麦克风流（解决吞字头问题） 🌟
+            let isRecordingState = false;
+            let mediaRecorder = null;
+            let audioChunks = [];
+            let globalStream = null; // 保持麦克风待命，实现“0延迟”秒启动
+
+            async function getAudioStream() {
+                if (!globalStream) {
+                    globalStream = await navigator.mediaDevices.getUserMedia({ 
+                        audio: { sampleRate: 16000, channelCount: 1, echoCancellation: true, noiseSuppression: true } 
+                    });
+                }
+                return globalStream;
+            }
+
+            // 🌟 WebRTC 前端录音 🌟
+            async function startRecord(e) {
+                if (e) { e.preventDefault(); e.stopPropagation(); }
+                if (isRecordingState) return; 
+                
+                try {
+                    // 调用全局流，第二次按下时几乎是0毫秒延迟
+                    const stream = await getAudioStream();
+                    
+                    mediaRecorder = new MediaRecorder(stream, { mimeType: 'audio/webm;codecs=opus' });
+                    audioChunks = [];
+                    
+                    mediaRecorder.ondataavailable = (event) => {
+                        if (event.data.size > 0) audioChunks.push(event.data);
+                    };
+                    
+                    mediaRecorder.onstop = async () => {
+                        // 【注意】这里不再 stop() 音轨，让麦克风保持热启动状态
+                        if (audioChunks.length > 0) {
+                            setStatus('thinking', '正在处理...');
+                            const audioBlob = new Blob(audioChunks, { type: 'audio/webm' });
+                            const arrayBuffer = await audioBlob.arrayBuffer();
+                            
+                            socket.emit('audio_start', { totalChunks: 1, sampleRate: 16000 });
+                            socket.emit('audio_chunk', { chunk: arrayBuffer, index: 0 });
+                            socket.emit('audio_end', { totalChunks: 1 });
+                        }
+                    };
+                    
+                    mediaRecorder.start(100); 
+                    isRecordingState = true;
+                    
+                    btn.classList.add('recording-pulse', 'from-red-500', 'to-red-600');
+                    btn.classList.remove('from-orange-500', 'to-orange-600');
+                    
+                    setStatus('recording', '正在录音，请说话');
+                    socket.emit('start_record'); 
+                    
+                } catch (err) {
+                    console.error('麦克风权限错误:', err);
+                    alert('无法访问麦克风，请检查权限设置');
+                    isRecordingState = false;
+                }
+            }
+
+            function stopRecord(e) {
+                if (e) { e.preventDefault(); e.stopPropagation(); }
+                if (!isRecordingState) return; 
+                
+                btn.classList.remove('recording-pulse', 'from-red-500', 'to-red-600');
+                btn.classList.add('from-orange-500', 'to-orange-600');
+                
+                // 🌟 核心物理修复（解决吞尾问题）：延迟 500 毫秒停止录音
+                // 这能完美捕获长辈松开手指时的声音尾随拖音
+                setTimeout(() => {
+                    if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+                        mediaRecorder.stop();
+                    }
+                    isRecordingState = false;
+                    socket.emit('stop_record'); 
+                }, 500);
+            }
+
+            if (btn) {
+                btn.addEventListener('mousedown', startRecord);
+                btn.addEventListener('mouseup', stopRecord);
+                btn.addEventListener('mouseleave', stopRecord);
+                btn.addEventListener('touchstart', startRecord, {passive: false});
+                btn.addEventListener('touchend', stopRecord, {passive: false});
+                btn.addEventListener('touchcancel', stopRecord, {passive: false});
+            }
+
+            // 发送文字
+            document.getElementById('sendBtn').addEventListener('click', sendTextMessage);
+            document.getElementById('textInput').addEventListener('keypress', (e) => { if (e.key === 'Enter') sendTextMessage(); });
+
+            function sendTextMessage() {
+                const textInput = document.getElementById('textInput');
+                const text = textInput.value.trim();
+                if (!text) return;
+
+                document.getElementById('welcomeState').classList.add('hidden');
+                document.getElementById('chatContainer').classList.remove('hidden');
+                
+                appendUserBubble(text);
+                
+                textInput.value = '';
+                socket.emit('send_text', { text: text });
+                setStatus('thinking', '正在思考');
+            }
+
+            let currentAiBubble = null; 
+
+            socket.on('status', (data) => {
+                const stateMap = { 'idle': '准备就绪', 'thinking': '正在处理', 'speaking': '正在回答', 'recording': '正在录音' };
+                setStatus(data.state, data.msg || stateMap[data.state] || '准备就绪');
+                
+                if(data.state === 'thinking' || data.state === 'recording') {
+                    currentAiBubble = null;
+                }
+            });
+
+            function scrollChatToBottom() {
+                const container = document.getElementById('chatContainer');
+                container.scrollTop = container.scrollHeight;
+            }
+
+            function appendUserBubble(text) {
+                const container = document.getElementById('chatContainer');
+                const html = `
+                <div class="flex flex-col items-end msg-fade-in w-full">
+                    <span class="text-slate-400 text-sm mb-1 mr-2 font-medium">您说</span>
+                    <div class="bg-orange-500 text-white px-6 py-4 rounded-3xl rounded-tr-sm text-2xl max-w-[85%] leading-relaxed shadow-md break-words">
+                        ${text}
+                    </div>
+                </div>`;
+                container.insertAdjacentHTML('beforeend', html);
+                scrollChatToBottom();
+                currentAiBubble = null; 
+            }
+
+            function createAiBubble(text) {
+                const container = document.getElementById('chatContainer');
+                const bubbleId = 'ai-msg-' + Date.now();
+                const html = `
+                <div class="flex flex-col items-start msg-fade-in w-full">
+                    <span class="text-slate-400 text-sm mb-1 ml-2 font-medium">小康伴侣</span>
+                    <div id="${bubbleId}" class="bg-white text-slate-800 px-6 py-4 rounded-3xl rounded-tl-sm text-2xl max-w-[90%] leading-relaxed shadow-sm border border-slate-200 break-words">
+                        ${text}
+                    </div>
+                </div>`;
+                container.insertAdjacentHTML('beforeend', html);
+                scrollChatToBottom();
+                return document.getElementById(bubbleId);
+            }
+
+            socket.on('subtitle', (data) => {
+                document.getElementById('welcomeState').classList.add('hidden');
+                document.getElementById('chatContainer').classList.remove('hidden');
+                
+                if (data.role === 'user') {
+                    appendUserBubble(data.text);
+                } else {
+                    createAiBubble(data.text);
+                    currentAiBubble = null; 
+                }
+            });
+
+            socket.on('subtitle_chunk', (data) => {
+                document.getElementById('welcomeState').classList.add('hidden');
+                document.getElementById('chatContainer').classList.remove('hidden');
+                
+                if (!currentAiBubble) {
+                    currentAiBubble = createAiBubble(data.text);
+                } else {
+                    currentAiBubble.innerText += data.text;
+                    scrollChatToBottom();
+                }
+            });
+            
+            window.closeMsgModal = function() {
+                document.getElementById('msgModal').classList.add('hidden');
+            }
+
+            window.sendQuickReply = async function() {
+                const input = document.getElementById('quickReply');
+                const text = input.value.trim();
+                if (!text) return;
+                
+                try {
+                    const res = await fetch('/api/elder_message', {
+                        method: 'POST',
+                        headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify({message: text})
+                    });
+                    const result = await res.json();
+                    if (result.status === 'success') {
+                        input.value = '';
+                        loadMessages();
+                    } else {
+                        alert('发送失败');
+                    }
+                } catch (e) {
+                    alert('网络错误');
+                }
+            }
+
+            socket.on('new_message', (data) => {
+                loadMessages(); 
+                if (data.from === 'family') {
+                    const badge = document.getElementById('msgBadge');
+                    let count = parseInt(badge.textContent) || 0;
+                    badge.textContent = count + 1;
+                    badge.classList.remove('hidden');
+                }
+            });
+
+            // SOS 触发逻辑
+            const sosBtn = document.getElementById('sosBtn');
+            if (sosBtn) {
+                sosBtn.addEventListener('click', () => {
+                    if (confirm('确认触发紧急求救吗？')) {
+                        socket.emit('trigger_sos');
+                    }
+                });
+            }
+        });
+    </script>
+</body>
+</html>
